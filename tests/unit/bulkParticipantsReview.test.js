@@ -152,3 +152,17 @@ test('boutons du panneau dans la barre du bas, retirés au retour à la saisie',
     window.backToBulkInput(1);
     expect(footer()).toEqual(['Annuler', '💾 Ajouter']);
 });
+
+describe('pas de fausse correction', () => {
+    test('seule la casse diffère d\'un nom connu : la saisie mise en forme est gardée', () => {
+        cd().participants.push({ id: 9, name: 'Dominique Chloe-alex', club: '', bib: 9 });
+        const r = window.analyzeNewParticipants([{ name: 'Dominique Chloe-Alex', club: '' }]);
+        expect(r.autoFixes).toEqual([]);
+        expect(r.entries[0].name).toBe('Dominique Chloe-Alex');
+    });
+
+    test('ligne avec des chiffres (temps mal lu) : pas de « club collé au nom »', () => {
+        const r = window.analyzeNewParticipants([{ name: 'Cn Namur. Durand Sophie. Libre. 01:02,00', club: '' }]);
+        expect(r.suggestions.filter(s => s.kind === 'split')).toEqual([]);
+    });
+});

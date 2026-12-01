@@ -33,6 +33,14 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-01 — Matchs : même contrôle des noms et des clubs à l'ajout des joueurs
+
+- **Contexte** : suite de l'entrée précédente, demande utilisateur « fais pareil pour les joueurs en mode Matchs ».
+- **Fait** : `addPlayerFromModal` → `submitAddPlayerEntries(entries, source)` → `analyzeNewParticipants` (moteur commun de `multisport.iife.js`) ; panneau « 🔍 À vérifier » dans `#apm-main` (saisie masquée, `confirmPlayerReview` / `backToAddPlayerInput`), ajout effectif dans `commitAddPlayers` (club par défaut appliqué après le contrôle : le club connu de la même personne passe avant). Le fichier CSV / Excel de la fenêtre passe par le même contrôle (`handleFileInputForDay` → `submitAddPlayerEntries(…, 'file')`, joueurs enregistrés en `{name, club}`). Commun : `renderNameReviewHTML`, `checkedReviewIds` ; `collectKnownClubs` compte désormais aussi les clubs des joueurs Matchs (sert aussi à 🏛️ Harmoniser les clubs). Deux garde-fous trouvés sur données réelles : pas de correction quand seule la casse diffère (on gardait la moins bonne orthographe), pas de « club collé au nom » sur une ligne avec des chiffres.
+- **Fichiers/modules touchés** : `src/players.iife.js`, `src/multisport.iife.js`, `tests/unit/addPlayerReview.test.js`, `tests/unit/bulkParticipantsReview.test.js`, `tests/e2e/screens.js` (écran `modal-ajout-joueurs-verifier`), `AGENTS.md`, `CHANGELOG.md`
+- **Commit(s)** : voir branche `claude/focused-volta-z8njwh`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅ · TODO.md ❌ (rien) · claude.md ❌ (rien)
+
 ### 2026-12-01 — Courses : contrôle des noms et des clubs à l'ajout des participants
 
 - **Contexte** : demande utilisateur — rendre la détection / harmonisation des clubs et des noms automatique dès l'ajout (et pas seulement après coup via 🔤 / 🏛️ Harmoniser). Choix : corrections sûres d'office + cas douteux à confirmer, seulement pour « ➕ Ajouter des participants » (Courses).

@@ -1541,7 +1541,8 @@
             var person = info.person;
 
             // 2. Club connu collé au nom (« Dupont Jean Boulaie »), ligne sans club
-            if (!e.club && !info.swim) {
+            // (pas sur une ligne avec des chiffres : temps, épreuve mal lue)
+            if (!e.club && !info.swim && !/\d/.test(person)) {
                 var words = person.split(/\s+/).filter(Boolean);
                 var t = words.map(function(w) { return clubTokens(w).join(' '); });
                 var same = function(a, b) { return a.length === b.length && a.every(function(x, j) { return x === b[j]; }); };
@@ -1566,7 +1567,8 @@
                 return;
             }
             var exact = peopleByKey[key];
-            if (exact && exact.name !== person) {
+            // Seule la casse diffère : la saisie (mise en forme) est gardée
+            if (exact && exact.name.toLowerCase() !== person.toLowerCase()) {
                 var renamed = info.swim ? replacePersonInLine(e.name, person, exact.name) : exact.name;
                 if (renamed) {
                     autoFix(i, '« ' + person + ' » → « ' + exact.name + ' »');
@@ -1634,6 +1636,31 @@
         }
     }
 
+    // Contenu du panneau « 🔍 À vérifier » (participants Courses et joueurs Matchs) :
+    // cases .bulk-review-check (data-id = id de la suggestion) + corrections sûres repliées
+    function renderNameReviewHTML(review, noun) {
+        noun = noun || 'participant';
+        var lineOf = function(item) {
+            return (item.indexes.length > 1 ? 'lignes ' : 'ligne ') + item.indexes.map(function(i) { return i + 1; }).join(', ');
+        };
+        return '<p style="margin: 0 0 10px; font-size: 14px;"><strong>🔍 ' + review.suggestions.length + ' point(s) à vérifier</strong> avant d\'ajouter ' +
+            review.entries.length + ' ' + noun + '(s). Cochez ce qu\'il faut corriger, décochez ce qui est juste tel quel.</p>' +
+            '<ul class="bulk-review-list">' +
+            review.suggestions.map(function(s) {
+                return '<li><label><input type="checkbox" class="bulk-review-check" data-id="' + s.id + '"' + (s.checked ? ' checked' : '') + '> ' +
+                    '<span>' + escapeLaneHtml(s.label) + '</span></label>' +
+                    '<span class="bulk-review-why">' + lineOf(s) + (s.reason ? ' · ' + escapeLaneHtml(s.reason) : '') + '</span></li>';
+            }).join('') + '</ul>' +
+            (review.autoFixes.length ? '<details class="bulk-review-auto"><summary>✅ ' + review.autoFixes.length + ' correction(s) sûre(s) déjà faite(s)</summary><ul>' +
+                review.autoFixes.map(function(f) { return '<li>' + lineOf(f) + ' : ' + escapeLaneHtml(f.label) + '</li>'; }).join('') + '</ul></details>' : '');
+    }
+
+    // Ids des suggestions cochées dans un panneau
+    function checkedReviewIds(root) {
+        return Array.prototype.filter.call((root || document).querySelectorAll('.bulk-review-check'), function(c) { return c.checked; })
+            .map(function(c) { return Number(c.getAttribute('data-id')); });
+    }
+
     // Panneau « 🔍 À vérifier » dans la fenêtre : la saisie est masquée (gardée), chaque
     // suggestion a sa case ; « ← Modifier la saisie » revient sans rien perdre
     function showBulkReview(dayNumber, review) {
@@ -1647,21 +1674,7 @@
         Array.prototype.forEach.call(dialog.querySelectorAll('[data-bulk-input]'), function(el) { el.style.display = 'none'; });
         dialog.style.maxWidth = '660px';
 
-        var lineOf = function(item) {
-            return (item.indexes.length > 1 ? 'lignes ' : 'ligne ') + item.indexes.map(function(i) { return i + 1; }).join(', ');
-        };
-        var html = '<div id="bulk-review-' + dayNumber + '" class="bulk-review">' +
-            '<p style="margin: 0 0 10px; font-size: 14px;"><strong>🔍 ' + review.suggestions.length + ' point(s) à vérifier</strong> avant d\'ajouter ' +
-            review.entries.length + ' ligne(s). Cochez ce qu\'il faut corriger, décochez ce qui est juste tel quel.</p>' +
-            '<ul class="bulk-review-list">' +
-            review.suggestions.map(function(s) {
-                return '<li><label><input type="checkbox" class="bulk-review-check" data-id="' + s.id + '"' + (s.checked ? ' checked' : '') + '> ' +
-                    '<span>' + escapeLaneHtml(s.label) + '</span></label>' +
-                    '<span class="bulk-review-why">' + lineOf(s) + (s.reason ? ' · ' + escapeLaneHtml(s.reason) : '') + '</span></li>';
-            }).join('') + '</ul>' +
-            (review.autoFixes.length ? '<details class="bulk-review-auto"><summary>✅ ' + review.autoFixes.length + ' correction(s) sûre(s) déjà faite(s)</summary><ul>' +
-                review.autoFixes.map(function(f) { return '<li>' + lineOf(f) + ' : ' + escapeLaneHtml(f.label) + '</li>'; }).join('') + '</ul></details>' : '') +
-            '</div>';
+        var html = '<div id="bulk-review-' + dayNumber + '" class="bulk-review">' + renderNameReviewHTML(review, 'participant') + '</div>';
         dialog.querySelector('h3').insertAdjacentHTML('afterend', html);
         // Boutons du panneau dans la barre du bas, à côté d'« Annuler »
         var footer = document.getElementById('bulk-footer-' + dayNumber);
@@ -1689,14 +1702,15 @@
         var modal = document.getElementById('addParticipantsModal-' + dayNumber);
         var review = modal && modal._bulkReview;
         if (!review) return;
-        var ids = Array.prototype.filter.call(modal.querySelectorAll('.bulk-review-check'), function(c) { return c.checked; })
-            .map(function(c) { return Number(c.getAttribute('data-id')); });
+        var ids = checkedReviewIds(modal);
         commitBulkParticipants(dayNumber, applyParticipantSuggestions(review.entries, review.suggestions, ids),
             review.autoFixes.length + ids.length);
     }
 
     global.analyzeNewParticipants = analyzeNewParticipants;
     global.applyParticipantSuggestions = applyParticipantSuggestions;
+    global.renderNameReviewHTML = renderNameReviewHTML;
+    global.checkedReviewIds = checkedReviewIds;
     global.backToBulkInput = backToBulkInput;
     global.confirmBulkReview = confirmBulkReview;
 
@@ -4207,7 +4221,7 @@
         });
     }
 
-    // Clubs connus : ceux déjà présents dans la compétition, la liste des clubs
+    // Clubs connus : ceux déjà présents dans la compétition (Courses et Matchs), la liste des clubs
     // (onglet Clubs) et la liste des clubs reconnus à l'import natation.
     function collectKnownClubs() {
         var byKey = {};
@@ -4218,6 +4232,13 @@
             if (key && !byKey[key]) byKey[key] = c;
         };
         forEachChronoEntry(function(p) { add(p.club); });
+        // Clubs des joueurs des journées Matchs
+        Object.keys(global.championship.days || {}).forEach(function(d) {
+            var players = (global.championship.days[d] || {}).players;
+            Object.keys(players || {}).forEach(function(div) {
+                (Array.isArray(players[div]) ? players[div] : []).forEach(function(pl) { if (pl && typeof pl === 'object') add(pl.club); });
+            });
+        });
         if (global.clubsModule && global.clubsModule.getClubsList) {
             try { (global.clubsModule.getClubsList() || []).forEach(add); } catch (e) { /* ignore */ }
         }

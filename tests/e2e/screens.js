@@ -107,6 +107,8 @@ function buildScreens(page, info) {
         ['classement-general', call('switchToGeneralRanking()')],
         ['classement-multisport', call('switchToMultisportRanking()')],
         ['modal-ajout-joueurs', call('switchTab(3); showAddPlayerModal(3)')],
+        // Panneau « 🔍 À vérifier » des joueurs (nom proche dans le même ajout)
+        ['modal-ajout-joueurs-verifier', call("switchTab(3); showAddPlayerModal(3); setAddPlayerMode('list', true); document.getElementById('addPlayerNames').value = 'Bernard Camille\\nBernart Camille'; addPlayerFromModal()")],
         ['modal-ajout-joueurs-tableau', call(`switchTab(3); showAddPlayerModal(3); setAddPlayerMode('table', true)`)],
         ['modal-ajout-joueurs-clubs', call(`switchTab(3); showAddPlayerModal(3); toggleAddPlayerSection('clubs', true)`)],
         ['modal-ajout-joueurs-tableau', call(`switchTab(3); showAddPlayerModal(3); setAddPlayerMode('table', true)`)],

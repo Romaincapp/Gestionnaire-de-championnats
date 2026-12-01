@@ -134,38 +134,15 @@
                     return;
                 }
 
-                // Créer la journée si elle n'existe pas
-                if (!championship.days[dayNumber]) {
-                    const numDivisions = championship.config?.numberOfDivisions || 3;
-                    const playersObj = {};
-                    const matches = {};
-                    for (let div = 1; div <= numDivisions; div++) {
-                        playersObj[div] = [];
-                        matches[div] = [];
-                    }
-                    championship.days[dayNumber] = {
-                        players: playersObj,
-                        matches: matches
-                    };
-                }
-
+                // Même contrôle des noms et des clubs que la saisie (fenêtre « ➕ Ajouter
+                // des joueurs ») ; division du fichier ramenée dans les divisions existantes
                 const numDivisions = championship.config?.numberOfDivisions || 3;
-                let added = 0;
-                let skipped = 0;
-
-                players.forEach(player => {
-                    const div = Math.min(Math.max(player.division, 1), numDivisions);
-                    if (!championship.days[dayNumber].players[div].includes(player.name)) {
-                        championship.days[dayNumber].players[div].push(player.name);
-                        added++;
-                    } else {
-                        skipped++;
-                    }
-                });
-
-                saveToLocalStorage();
-                updatePlayersDisplay(dayNumber);
-                showNotification(`${added} joueur(s) importé(s) dans J${dayNumber}${skipped > 0 ? `, ${skipped} doublon(s) ignoré(s)` : ''}`, 'success');
+                addPlayerModalDayNumber = dayNumber;
+                submitAddPlayerEntries(players.map(p => ({
+                    name: p.name,
+                    club: '',
+                    division: Math.min(Math.max(p.division, 1), numDivisions)
+                })), 'file');
 
             } catch (error) {
                 console.error('Erreur lors de l\'import:', error);
@@ -229,6 +206,8 @@
         document.querySelectorAll('#addPlayerModal .apm-section').forEach(section => section.classList.remove('open'));
         let mode = 'list';
         try { if (localStorage.getItem(ADD_PLAYER_MODE_KEY) === 'table') mode = 'table'; } catch (e) { /* ignore */ }
+        pendingPlayerReview = null;
+        hidePlayerReview();
         resetPlayerGrid();
         setAddPlayerMode(mode, true);
     }
@@ -765,6 +744,8 @@
         const typed = (names && names.value.trim()) || playerGridRows().some(playerRowFilled);
         if (typed && !confirm('Fermer sans ajouter les joueurs tapés ?')) return false;
         document.getElementById('addPlayerModal').style.display = 'none';
+        pendingPlayerReview = null;
+        hidePlayerReview();
         if (names) names.value = '';
         resetPlayerGrid();
         return true;
@@ -788,8 +769,6 @@
     // reste ouverte (saisie vidée) pour enchaîner les ajouts.
     function addPlayerFromModal() {
         const textarea = document.getElementById('addPlayerNames');
-        const defaultDivision = parseInt(document.getElementById('addPlayerDivision').value) || 1;
-        const dayNumber = addPlayerModalDayNumber;
         const tableMode = currentAddPlayerMode() === 'table';
         const entries = tableMode
             ? playerGridEntries()
@@ -808,6 +787,87 @@
             refreshPlayerGridSummary();
             return;
         }
+        submitAddPlayerEntries(entries, tableMode ? 'table' : 'list');
+    }
+
+    // Contrôle des noms et des clubs (analyzeNewParticipants, multisport.iife.js) :
+    // corrections sûres faites d'office, cas douteux montrés à cocher avant l'ajout
+    let pendingPlayerReview = null;
+    function submitAddPlayerEntries(entries, source) {
+        const review = typeof analyzeNewParticipants === 'function'
+            ? analyzeNewParticipants(entries)
+            : { entries, autoFixes: [], suggestions: [] };
+        if (review.suggestions.length && document.getElementById('apm-main')) {
+            showPlayerReview(review, source);
+            return;
+        }
+        commitAddPlayers(review.entries, source, review.autoFixes.length);
+    }
+    window.submitAddPlayerEntries = submitAddPlayerEntries;
+
+    // Panneau « 🔍 À vérifier » à la place de la saisie (gardée telle quelle, masquée)
+    function showPlayerReview(review, source) {
+        const main = document.getElementById('apm-main');
+        hidePlayerReview();
+        pendingPlayerReview = { review, source };
+        Array.from(main.children).forEach(el => {
+            el.dataset.apmPrevDisplay = el.style.display;
+            el.style.display = 'none';
+        });
+        main.insertAdjacentHTML('afterbegin',
+            '<div id="apm-review" class="bulk-review">' + renderNameReviewHTML(review, 'joueur') +
+            '<div style="display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 14px;">' +
+            '<button type="button" class="btn btn-secondary" onclick="backToAddPlayerInput()">← Modifier la saisie</button>' +
+            '<button type="button" class="apm-primary" style="background: #087f58; width: auto;" onclick="confirmPlayerReview()">➕ Ajouter</button>' +
+            '</div></div>');
+        const dialog = document.querySelector('#addPlayerModal .apm-dialog');
+        if (dialog) { dialog.dataset.apmPrevWidth = dialog.style.maxWidth; dialog.style.maxWidth = '660px'; }
+        const first = document.querySelector('#apm-review .bulk-review-check');
+        if (first) first.focus();
+    }
+
+    function hidePlayerReview() {
+        const panel = document.getElementById('apm-review');
+        if (!panel) return;
+        panel.remove();
+        const main = document.getElementById('apm-main');
+        Array.from(main.children).forEach(el => {
+            if (el.dataset.apmPrevDisplay !== undefined) {
+                el.style.display = el.dataset.apmPrevDisplay;
+                delete el.dataset.apmPrevDisplay;
+            }
+        });
+        const dialog = document.querySelector('#addPlayerModal .apm-dialog');
+        if (dialog && dialog.dataset.apmPrevWidth !== undefined) {
+            dialog.style.maxWidth = dialog.dataset.apmPrevWidth;
+            delete dialog.dataset.apmPrevWidth;
+        }
+    }
+
+    function backToAddPlayerInput() {
+        const source = pendingPlayerReview && pendingPlayerReview.source;
+        pendingPlayerReview = null;
+        hidePlayerReview();
+        setAddPlayerMode(source === 'table' ? 'table' : currentAddPlayerMode(), true);
+    }
+    window.backToAddPlayerInput = backToAddPlayerInput;
+
+    function confirmPlayerReview() {
+        if (!pendingPlayerReview) return;
+        const { review, source } = pendingPlayerReview;
+        const ids = checkedReviewIds(document.getElementById('apm-review'));
+        pendingPlayerReview = null;
+        hidePlayerReview();
+        commitAddPlayers(applyParticipantSuggestions(review.entries, review.suggestions, ids), source, review.autoFixes.length + ids.length);
+    }
+    window.confirmPlayerReview = confirmPlayerReview;
+
+    // Ajout effectif. source : 'list' | 'table' (saisie vidée ensuite) ou 'file'
+    function commitAddPlayers(entries, source, autoCount) {
+        const textarea = document.getElementById('addPlayerNames');
+        const defaultDivision = parseInt(document.getElementById('addPlayerDivision').value) || 1;
+        const dayNumber = addPlayerModalDayNumber;
+        const tableMode = source === 'table';
 
         // Club par défaut
         let defaultClub = '';
@@ -857,6 +917,7 @@
             if (entry.club) lineClubs.push(entry.club);
         });
         const where = divisionsUsed.size === 1 ? ` à D${[...divisionsUsed][0]}` : '';
+        const fixes = autoCount > 0 ? ` · ${autoCount} correction(s) automatique(s)` : '';
 
         if (added.length) {
             saveToLocalStorage();
@@ -865,9 +926,9 @@
         }
 
         if (added.length === 1) {
-            showNotification(`${added[0]} ajouté${where}`, 'success');
+            showNotification(`${added[0]} ajouté${where}${fixes}`, 'success');
         } else if (added.length > 1) {
-            showNotification(`${added.length} joueurs ajoutés${where}`, 'success');
+            showNotification(`${added.length} joueurs ajoutés${where}${fixes}`, 'success');
         }
         if (duplicates.length) {
             showNotification(`Déjà inscrit${duplicates.length > 1 ? 's' : ''} (ignoré${duplicates.length > 1 ? 's' : ''}) : ${duplicates.join(', ')}`, 'warning');
@@ -885,6 +946,7 @@
             if (typeof renderAddPlayerClubsPanel === 'function') renderAddPlayerClubsPanel();
         }
 
+        if (source === 'file') return; // la saisie tapée n'a pas servi : gardée
         if (tableMode) resetPlayerGrid(null, true);
         else if (textarea) textarea.value = '';
         setAddPlayerMode(tableMode ? 'table' : 'list', true);
