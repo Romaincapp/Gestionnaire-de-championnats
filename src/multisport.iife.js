@@ -456,7 +456,7 @@
         html += '<button id="toggle-all-series-' + dayNumber + '" onclick="toggleAllSeriesDetails(' + dayNumber + ')" ' + global.dayActionAttrs(dayNumber, 'series') + ' style="' + NEUTRAL + '" title="Afficher / masquer les participants de toutes les séries">' + (allOpen ? '📁 Tout replier' : '📂 Tout déplier') + '</button>';
         html += SEP;
         html += '<button onclick="printChronoCompetition(' + dayNumber + ')" ' + global.dayActionAttrs(dayNumber, 'series') + ' style="' + NEUTRAL + '" title="Imprimer les séries" aria-label="Imprimer les séries">🖨️</button>';
-        html += '<button onclick="exportChronoDataForDay(' + dayNumber + ')" ' + global.dayActionAttrs(dayNumber, 'content') + ' style="' + NEUTRAL + '" title="Exporter la journée" aria-label="Exporter la journée">💾</button>';
+        html += '<button onclick="toggleChronoExportMenu(' + dayNumber + ', this)" aria-haspopup="menu" aria-expanded="false" style="' + NEUTRAL + '" title="Exporter cette journée ou tout le championnat" aria-label="Exporter">💾 ▾</button>';
         html += '<button onclick="clearChronoDataForDay(' + dayNumber + ')" ' + global.dayActionAttrs(dayNumber, 'content') + ' style="display: inline-flex; align-items: center; gap: 4px; padding: 8px 10px; font-size: 12px; background: #fef2f2; color: #d92223; border: 1px solid #fecaca; border-radius: 6px; cursor: pointer; font-weight: 500;" title="Vider la journée" aria-label="Vider la journée">🗑️</button>';
         html += '<button onclick="refreshChronoDisplay(' + dayNumber + ')" style="' + NEUTRAL + '" title="Actualiser l\'affichage" aria-label="Actualiser l\'affichage">🔄</button>';
         html += '</div>';

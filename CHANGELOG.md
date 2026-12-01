@@ -13,6 +13,13 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### 💾 Courses : exporter / importer tout le championnat
+- Dans une journée Courses, le bouton 💾 devient un menu « 💾 ▾ » : « Cette journée » (comme
+  avant) ou « Tout le championnat » (toutes les journées, J1, J2… dans un seul fichier).
+- Le menu « 📥 Importer ▾ » des journées Courses propose aussi « Un championnat »,
+  « Plusieurs journées » et « Ajouter à la suite ». Avant, une compétition faite uniquement
+  de courses ne pouvait sauvegarder et recharger qu'une journée à la fois.
+
 ### ➕ Score unique : additions dans la case
 - En « Score unique », on peut taper un calcul dans la case d'un joueur (« 120+35+42 »,
   soustractions et décimales à virgule acceptées). La case affiche le résultat (197) et le

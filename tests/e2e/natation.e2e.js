@@ -435,7 +435,7 @@ async function openFresh(browser) {
 
     // ---------------------------------------------------------------
     step('10. 💾 Exporter la journée, puis 📥 Importer dans un navigateur vierge');
-    const [download] = await Promise.all([page.waitForEvent('download'), btn(page, 'Exporter la journée')]);
+    const [download] = await Promise.all([page.waitForEvent('download'), (async () => { await page.getByRole('button', { name: 'Exporter', exact: true }).first().click(); await page.getByRole('menuitem', { name: /Cette journée/ }).click(); })()]);
     const file = path.join(OUT, 'export-J1.json');
     await download.saveAs(file);
     ok('fichier exporté : ' + download.suggestedFilename() + ' (' + Math.round(fs.statSync(file).size / 1024) + ' Ko)');

@@ -400,7 +400,11 @@
         ],
         chrono: [
             { icon: '👥', label: "Participants d'une autre journée", hint: 'Reprendre ses participants', onclick: 'showImportPlayersModal(%d)' },
-            { icon: '📄', label: 'Une compétition', hint: 'Fichier JSON exporté de cette journée', onclick: 'importChronoDataForDay(%d)' }
+            { icon: '📄', label: 'Une compétition', hint: 'Fichier JSON exporté de cette journée', onclick: 'importChronoDataForDay(%d)' },
+            // Compétition 100 % Courses : pas de journée Matchs, donc pas d'autre accès à ces imports
+            { icon: '🗂️', label: 'Un championnat', hint: 'Toutes les journées d\'un export complet (remplace tout)', onclick: 'openChampionshipImportPicker()' },
+            { icon: '📂', label: 'Plusieurs journées', hint: 'Un fichier par journée (remplace tout)', onclick: 'openMultiDayImportPicker()' },
+            { icon: '➕', label: 'Ajouter à la suite', hint: 'Ajoute des journées après les vôtres', onclick: 'openAppendDaysPicker()' }
         ]
     };
 
@@ -421,6 +425,26 @@
         toggleActionMenu('importMenu', anchor, 'Importer', items, kind + dayNumber);
     }
     window.toggleImportMenu = toggleImportMenu;
+
+    // ----- « 💾 ▾ » (journées Courses) : cette journée ou tout le championnat -----
+    // Sans ce menu, une compétition 100 % Courses ne pouvait exporter qu'une journée à
+    // la fois (« Exporter le championnat » n'existe que dans la barre des journées Matchs).
+    function getChronoExportChoices(dayNumber) {
+        const items = [];
+        const flags = typeof window.dayActionFlags === 'function' ? window.dayActionFlags(dayNumber) : { content: true };
+        if (flags.content) {
+            items.push({ icon: '📄', label: `Cette journée (J${dayNumber})`, hint: 'Épreuves, séries et participants de la journée', onclick: `exportChronoDataForDay(${dayNumber})` });
+        }
+        const nbDays = window.championship && window.championship.days ? Object.keys(window.championship.days).length : 1;
+        items.push({ icon: '🗂️', label: 'Tout le championnat', hint: `Les ${nbDays} journée${nbDays > 1 ? 's' : ''}, à réimporter par « Un championnat »`, onclick: 'exportChampionship()' });
+        return items;
+    }
+    window.getChronoExportChoices = getChronoExportChoices;
+
+    function toggleChronoExportMenu(dayNumber, anchor) {
+        toggleActionMenu('exportMenu', anchor, 'Exporter', getChronoExportChoices(dayNumber), 'chrono' + dayNumber);
+    }
+    window.toggleChronoExportMenu = toggleChronoExportMenu;
 
     function selectMatchGenerationType(type) {
         closeMatchGenerationModal(false);
