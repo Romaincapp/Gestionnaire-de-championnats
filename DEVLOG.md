@@ -33,6 +33,14 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-01 — Séries automatiques : les corrections de noms / clubs survivent à une régénération
+
+- **Contexte** : question utilisateur — « si j'édite des noms, harmonise clubs et noms en Courses puis ajoute des gens, ça reste ? ». Vérifié : non, relancer « 🏁 Séries automatiques » relisait la ligne d'origine (`swimRaw`) des fiches générées et remettait l'ancien nom, sans club (le club saisi dans le tableau « Ajouter des participants » était aussi perdu, `getSwimmingSourceInfo` ignorant les fiches générées).
+- **Fait** : `applySwimmingCorrections(chronoData, entries)` (`chrono.iife.js`, exposée) reporte sur les entrées relues le nom, le club et la catégorie actuels de la fiche générée de même `swimRaw` ; appelée par `generateSwimmingSeries` et par l'aperçu `previewSwimmingImport`. Dossards inchangés (clé nom + club déjà corrigée).
+- **Fichiers/modules touchés** : `src/chrono.iife.js`, `tests/unit/swimmingRegenKeepsCorrections.test.js`, `AGENTS.md`, `CHANGELOG.md`
+- **Commit(s)** : voir branche `claude/focused-volta-z8njwh`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅ · TODO.md ❌ (rien) · claude.md ❌ (rien)
+
 ### 2026-12-01 — Courses : export / import de tout le championnat
 
 - **Contexte** : compétition 100 % Courses (J1 + J2). Le 💾 d'une journée Courses n'exporte que cette journée, et « Exporter le championnat » / « Un championnat » / « Plusieurs journées » n'existaient que dans la barre des journées Matchs : impossible de sauvegarder les deux journées en un fichier.

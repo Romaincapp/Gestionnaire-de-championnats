@@ -13,6 +13,12 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### 🏁 Séries automatiques : les corrections ne sont plus perdues
+- Relancer « 🏁 Séries automatiques » (par exemple après avoir ajouté des participants)
+  remettait l'ancienne orthographe des noms et effaçait les clubs corrigés avec ✏️,
+  « 🔤 Harmoniser les noms » ou « 🏛️ Harmoniser les clubs ». Les corrections sont
+  maintenant gardées, ainsi que le club saisi dans le tableau « Ajouter des participants ».
+
 ### 💾 Courses : exporter / importer tout le championnat
 - Dans une journée Courses, le bouton 💾 devient un menu « 💾 ▾ » : « Cette journée » (comme
   avant) ou « Tout le championnat » (toutes les journées, J1, J2… dans un seul fichier).

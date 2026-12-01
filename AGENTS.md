@@ -311,6 +311,7 @@ lors du même nettoyage.
   auto-refresh par `postMessage` toutes les 3s ; inclut la colonne
   Catégorie quand 2+ catégories sont présentes (même logique que
   `generateRaceRanking()` et `showSerieRanking()`)
+- `applySwimmingCorrections(chronoData, entries)` - à la régénération des « 🏁 Séries automatiques », reporte sur les entrées relues des lignes d'origine (`swimRaw`) le nom / club / catégorie actuels des fiches générées (corrections ✏️ et harmonisations gardées) ; appelée par `generateSwimmingSeries` et l'aperçu
 - `splitKnownSwimmingClub(text)` → `{club, rest}`, `KNOWN_SWIMMING_CLUBS` - club connu en tête ou en fin de nom (mot entier), utilisé par l'import natation (`parseSwimmingEntry`, `buildSwimmingFallbackEntry`)
 - `printChronoCompetition(dayNumber)` - Imprime les séries d'une journée
   (appelée depuis `multisport.iife.js`)
