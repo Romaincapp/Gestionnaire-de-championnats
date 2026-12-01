@@ -13,6 +13,24 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### 🔍 Courses et Matchs : noms et clubs vérifiés dès l'ajout
+- « ➕ Ajouter des participants » corrige d'office ce qui est sûr : club écrit autrement
+  qu'un club connu (« cn namur » → « CN Namur »), nom déjà connu tapé sans accent ou
+  inversé (« Martin Lea » → « Léa Martin »), club manquant repris de la même personne.
+- Les cas douteux s'affichent avant l'ajout, à cocher : nom proche d'un nageur connu
+  (faute de frappe), club collé au nom (« Durand Sophie CN Namur »), club proche d'un club
+  connu (« Aquaphiles » → « Aquaphiles SRA »). Une seule question par personne, même
+  inscrite à plusieurs épreuves. « ← Modifier la saisie » revient sans rien perdre.
+- Même contrôle dans « ➕ Ajouter des joueurs » des journées Matchs (Liste, Tableau et
+  fichier CSV / Excel) : un joueur de la journée précédente retapé autrement reprend son
+  orthographe et son club.
+
+### 🏁 Séries automatiques : les corrections ne sont plus perdues
+- Relancer « 🏁 Séries automatiques » (par exemple après avoir ajouté des participants)
+  remettait l'ancienne orthographe des noms et effaçait les clubs corrigés avec ✏️,
+  « 🔤 Harmoniser les noms » ou « 🏛️ Harmoniser les clubs ». Les corrections sont
+  maintenant gardées, ainsi que le club saisi dans le tableau « Ajouter des participants ».
+
 ### 💾 Courses : exporter / importer tout le championnat
 - Dans une journée Courses, le bouton 💾 devient un menu « 💾 ▾ » : « Cette journée » (comme
   avant) ou « Tout le championnat » (toutes les journées, J1, J2… dans un seul fichier).

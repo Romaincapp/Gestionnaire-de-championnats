@@ -1061,9 +1061,9 @@
             'align-items: center; z-index: 10000;">' + // pas de fermeture au clic à côté : la saisie serait perdue
             '<div class="bulk-participants-dialog" style="background: white; padding: 30px; border-radius: 10px; width: 92%; max-height: 85vh; overflow-y: auto;">' +
             '<h3>➕ Ajouter des participants - Journée ' + dayNumber + '</h3>' +
-            '<div class="bulk-mode-tabs" role="tablist" aria-label="Mode de saisie">' + tab('list', '📝 Liste') + tab('table', '📊 Tableau') + '</div>' +
+            '<div class="bulk-mode-tabs" data-bulk-input role="tablist" aria-label="Mode de saisie">' + tab('list', '📝 Liste') + tab('table', '📊 Tableau') + '</div>' +
             // Panneau Liste (saisie historique)
-            '<div id="bulk-panel-list-' + dayNumber + '" role="tabpanel" aria-labelledby="bulk-tab-list-' + dayNumber + '">' +
+            '<div id="bulk-panel-list-' + dayNumber + '" data-bulk-input role="tabpanel" aria-labelledby="bulk-tab-list-' + dayNumber + '">' +
             '<p style="color: #586566; font-size: 13px;">Un participant par ligne. Optionnel : son club après une virgule, ou son numéro de dossard devant. Un copier-coller depuis un tableur fonctionne aussi.</p>' +
             '<div style="margin: 15px 0;">' +
             '<textarea id="bulk-participants-' + dayNumber + '" rows="10" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-family: inherit;" placeholder="Dupont Jean\nMartin Pierre, Club ABC\n12 Durand Sophie"></textarea>' +
@@ -1074,7 +1074,7 @@
             '(ex. <em>Dupont Jean 50m brasse 45.20</em>)&nbsp;: le bouton «&nbsp;🏁 Séries automatiques&nbsp;» créera alors les séries en un clic.</p>' +
             '</div>' +
             // Panneau Tableau
-            '<div id="bulk-panel-table-' + dayNumber + '" role="tabpanel" aria-labelledby="bulk-tab-table-' + dayNumber + '" hidden>' +
+            '<div id="bulk-panel-table-' + dayNumber + '" data-bulk-input role="tabpanel" aria-labelledby="bulk-tab-table-' + dayNumber + '" hidden>' +
             '<p style="color: #586566; font-size: 13px;">Un participant par ligne : seul le nom est obligatoire. Vous pouvez aussi coller des lignes copiées depuis un tableur, dans l\'ordre des colonnes.</p>' +
             '<p class="bulk-tip" style="margin: 0 0 10px;">💡 <strong>Astuce :</strong> remplissez la colonne Épreuve (avec le temps si vous l\'avez) pour créer ensuite les séries en un clic via «&nbsp;🏁 Séries automatiques&nbsp;».</p>' +
             '<div class="bulk-grid-scroll"><table class="bulk-grid" id="bulk-grid-' + dayNumber + '"><thead><tr><th class="bulk-grid-num">#</th>' +
@@ -1082,14 +1082,14 @@
             '<th class="bulk-grid-del"><span class="pt-sr-only">Retirer</span></th></tr></thead><tbody></tbody></table></div>' +
             '<button type="button" class="ranking-action-btn" style="margin-top: 8px;" onclick="addBulkGridRow(' + dayNumber + ', null, true)">➕ Ligne</button>' +
             '</div>' +
-            '<div style="margin: 15px 0;">' +
+            '<div style="margin: 15px 0;" data-bulk-input>' +
             '<label for="bulk-participants-category-' + dayNumber + '" style="font-size: 12px; color: #555; display: block; margin-bottom: 4px;">Catégorie par défaut (optionnel — pour les participants sans catégorie)</label>' +
             '<input type="text" id="bulk-participants-category-' + dayNumber + '" list="categoryList-' + dayNumber + '" placeholder="ex: Solo, Équipe..." style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; box-sizing: border-box;">' +
             buildCategoryDatalist(dayNumber) +
             '</div>' +
-            '<div style="display: flex; gap: 10px; justify-content: flex-end;">' +
+            '<div id="bulk-footer-' + dayNumber + '" style="display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">' +
             '<button onclick="cancelAddParticipantsModal(' + dayNumber + ')" class="btn btn-secondary">Annuler</button>' +
-            '<button onclick="saveBulkParticipantsForDay(' + dayNumber + ')" class="btn btn-primary">💾 Ajouter</button>' +
+            '<button onclick="saveBulkParticipantsForDay(' + dayNumber + ')" class="btn btn-primary" data-bulk-input>💾 Ajouter</button>' +
             '</div></div></div>';
 
         document.body.appendChild(modal);
@@ -1303,14 +1303,12 @@
         return name ? { bib: bib, name: name, club: club } : null;
     }
 
-    function saveBulkParticipantsForDay(dayNumber) {
-        var chronoData = getChronoDataForDay(dayNumber);
-        if (!chronoData) return;
-
+    // Lignes saisies dans la fenêtre (onglet affiché) → [{ bib, name, club, category }]
+    function collectBulkEntries(dayNumber) {
         var categoryInput = document.getElementById('bulk-participants-category-' + dayNumber);
         var defaultCategory = categoryInput ? categoryInput.value.trim() : '';
         var tablePanel = document.getElementById('bulk-panel-table-' + dayNumber);
-        var useTable = tablePanel && !tablePanel.hidden;
+        var useTable = !!(tablePanel && !tablePanel.hidden);
 
         var entries;
         if (useTable) {
@@ -1328,11 +1326,33 @@
             entries = (textarea ? textarea.value.split('\n') : []).map(parseBulkParticipantLine).filter(Boolean)
                 .map(function(e) { e.category = defaultCategory; return e; });
         }
-        if (entries.length === 0) {
-            showNotification(useTable ? 'Remplissez au moins un nom dans le tableau' : 'Veuillez entrer au moins un nom', 'warning');
+        return { entries: entries, useTable: useTable };
+    }
+
+    // « 💾 Ajouter » : les corrections sûres sont faites d'office ; s'il reste des cas
+    // douteux (nom proche d'un nageur connu, club collé au nom, club presque connu),
+    // la fenêtre les montre à cocher avant d'ajouter (confirmBulkReview).
+    function saveBulkParticipantsForDay(dayNumber) {
+        var chronoData = getChronoDataForDay(dayNumber);
+        if (!chronoData) return;
+
+        var collected = collectBulkEntries(dayNumber);
+        if (collected.entries.length === 0) {
+            showNotification(collected.useTable ? 'Remplissez au moins un nom dans le tableau' : 'Veuillez entrer au moins un nom', 'warning');
             return;
         }
 
+        var review = analyzeNewParticipants(collected.entries);
+        if (review.suggestions.length) {
+            showBulkReview(dayNumber, review);
+            return;
+        }
+        commitBulkParticipants(dayNumber, review.entries, review.autoFixes.length);
+    }
+
+    function commitBulkParticipants(dayNumber, entries, autoCount) {
+        var chronoData = getChronoDataForDay(dayNumber);
+        if (!chronoData) return;
         var added = 0;
         var skipped = 0;
         entries.forEach(function(e) {
@@ -1358,8 +1378,341 @@
 
         var msg = added + ' participant(s) ajouté(s)';
         if (skipped > 0) msg += ' (' + skipped + ' doublon(s) ignoré(s))';
+        if (autoCount > 0) msg += ' · ' + autoCount + ' correction(s) automatique(s)';
         showNotification(msg, 'success');
     }
+
+    // ============================================
+    // CONTRÔLE DES NOMS ET CLUBS À L'AJOUT
+    // ============================================
+    // Compare chaque ligne aux personnes et clubs déjà connus (toutes les journées,
+    // liste des clubs, clubs reconnus en natation) et aux lignes précédentes du même
+    // ajout :
+    //  - sûr, appliqué d'office : club écrit autrement qu'un club connu (casse,
+    //    accents, ponctuation) → orthographe connue ; nom identique à une personne
+    //    connue aux accents / à l'ordre des mots près → orthographe connue ; club
+    //    manquant alors que cette même personne a un club ailleurs → ce club ;
+    //  - douteux, à cocher : nom proche (faute de frappe, initiale…), club connu
+    //    collé au nom, club proche d'un club connu.
+
+    // Ligne de natation (« Dupont Jean 50m brasse 45.20 ») : le nom de la personne
+    // est la partie hors épreuve et temps
+    function bulkLinePerson(entry) {
+        if (/\b\d{2,4}\s*(?:m[eè]tres?|m)\b/i.test(entry.name) && typeof global.parseSwimmingEntry === 'function') {
+            var swim = global.parseSwimmingEntry(entry.name);
+            if (swim && swim.swimmerName) return { person: swim.swimmerName, club: entry.club || swim.club || '', swim: true };
+        }
+        return { person: entry.name, club: entry.club || '', swim: false };
+    }
+
+    // Remplace le nom de la personne dans la ligne (sans tenir compte de la casse ni
+    // des accents), le reste (épreuve, temps) est gardé tel quel
+    function replacePersonInLine(line, oldPerson, newPerson) {
+        var flat = function(s) {
+            return Array.prototype.map.call(String(s), function(ch) { return deburr(ch).charAt(0) || ch; }).join('').toLowerCase();
+        };
+        var i = flat(line).indexOf(flat(oldPerson));
+        if (i === -1) return null;
+        return line.slice(0, i) + newPerson + line.slice(i + String(oldPerson).length);
+    }
+
+    // Personnes connues : participants (Courses, toutes journées) et joueurs (Matchs)
+    function collectKnownPeople() {
+        var byName = {};
+        var add = function(name, club) {
+            name = String(name || '').trim();
+            if (!name) return;
+            var k = name.toLowerCase();
+            if (!byName[k]) byName[k] = { name: name, club: '', count: 0 };
+            byName[k].count++;
+            if (!byName[k].club && String(club || '').trim()) byName[k].club = String(club).trim();
+        };
+        forEachChronoEntry(function(p) {
+            if (!p.name) return;
+            if (p.swimImport) { add(p.name, p.club); return; }
+            var info = bulkLinePerson({ name: p.name, club: p.club });
+            add(info.person, info.club);
+        });
+        Object.keys(global.championship.days || {}).forEach(function(d) {
+            var players = (global.championship.days[d] || {}).players;
+            Object.keys(players || {}).forEach(function(div) {
+                (Array.isArray(players[div]) ? players[div] : []).forEach(function(pl) {
+                    if (typeof pl === 'string') add(pl, '');
+                    else if (pl) add(pl.name, pl.club);
+                });
+            });
+        });
+        return Object.keys(byName).map(function(k) { return byName[k]; });
+    }
+
+    // Club proche d'un club connu : faute de frappe, ou tous les mots de l'un dans l'autre
+    function closeKnownClub(club, clubs) {
+        var tk = clubTokens(club);
+        var norm = tk.slice().sort().join(' ');
+        if (!norm) return null;
+        for (var i = 0; i < clubs.length; i++) {
+            var c = clubs[i];
+            var cn = c.tokens.slice().sort().join(' ');
+            if (!cn || cn === norm) continue;
+            if (levenshtein(cn, norm) <= Math.max(1, Math.floor(Math.min(cn.length, norm.length) / 6))) return { club: c.club, why: 'faute de frappe ?' };
+            var small = tk.length <= c.tokens.length ? tk : c.tokens;
+            var big = small === tk ? c.tokens : tk;
+            if (small.length && small.every(function(x) { return big.indexOf(x) !== -1; })) return { club: c.club, why: 'nom plus court / plus long' };
+        }
+        return null;
+    }
+
+    /**
+     * entries [{ bib, name, club, category }] → { entries (copies, corrections sûres
+     * faites), autoFixes [{ indexes, label }], suggestions [{ id, indexes, kind:
+     * 'name'|'split'|'club', from, to, club, label, reason, checked }] }.
+     * Fonction pure sur les données (pas de DOM) : testable.
+     */
+    function analyzeNewParticipants(entries) {
+        var people = collectKnownPeople();
+        var peopleByKey = {};
+        people.forEach(function(p) {
+            var k = normalizeNameKey(p.name);
+            if (k && (!peopleByKey[k] || (!peopleByKey[k].club && p.club) || p.count > peopleByKey[k].count)) peopleByKey[k] = p;
+        });
+        var clubs = collectKnownClubs().map(function(c) { return { club: c, tokens: clubTokens(c) }; });
+        var clubByKey = {};
+        clubs.forEach(function(c) { var k = c.tokens.join(' '); if (k && !clubByKey[k]) clubByKey[k] = c; });
+        // Clubs collés au nom : les plus longs d'abord
+        var splitClubs = clubs.slice().sort(function(a, b) { return b.tokens.length - a.tokens.length; });
+        var compare = typeof global.compareNamesForCheck === 'function' ? global.compareNamesForCheck : null;
+
+        var out = entries.map(function(e) { return Object.assign({}, e); });
+        var autoFixes = [], suggestions = [];
+        // Même suggestion / correction sur plusieurs lignes (un nageur, plusieurs
+        // épreuves) : une seule entrée, qui vaut pour toutes ces lignes
+        var suggest = function(s) {
+            var same = suggestions.find(function(x) { return x.kind === s.kind && x.label === s.label; });
+            if (same) { same.indexes.push(s.index); return same; }
+            s.indexes = [s.index];
+            delete s.index;
+            s.id = suggestions.length;
+            suggestions.push(s);
+            return s;
+        };
+        // Nom / club douteux déjà proposé : les lignes suivantes identiques suivent la
+        // même suggestion (sinon elles le trouveraient « connu » et resteraient telles quelles)
+        var pendingName = {}, pendingClub = {};
+        var autoFix = function(i, label) {
+            var same = autoFixes.find(function(x) { return x.label === label; });
+            if (same) same.indexes.push(i);
+            else autoFixes.push({ indexes: [i], label: label });
+        };
+        var rememberClub = function(club) {
+            var c = { club: club, tokens: clubTokens(club) };
+            var k = c.tokens.join(' ');
+            if (k && !clubByKey[k]) { clubByKey[k] = c; clubs.push(c); }
+        };
+        var rememberPerson = function(name, club) {
+            var k = normalizeNameKey(name);
+            if (!k) return;
+            if (!peopleByKey[k]) {
+                var p = { name: name, club: club || '', count: 1 };
+                peopleByKey[k] = p;
+                people.push(p);
+            } else if (!peopleByKey[k].club && club) peopleByKey[k].club = club;
+        };
+
+        out.forEach(function(e, i) {
+            // 1. Club : orthographe connue, ou proche d'un club connu
+            var clubK = e.club ? clubTokens(e.club).join(' ') : '';
+            if (clubK && pendingClub[clubK]) {
+                pendingClub[clubK].indexes.push(i);
+            } else if (e.club) {
+                var known = clubByKey[clubK];
+                if (known && known.club !== e.club) {
+                    autoFix(i, 'club « ' + e.club + ' » → « ' + known.club + ' »');
+                    e.club = known.club;
+                } else if (!known) {
+                    var close = closeKnownClub(e.club, clubs);
+                    if (close) {
+                        pendingClub[clubK] = suggest({ index: i, kind: 'club', from: e.club, to: close.club, label: 'Club « ' + e.club + ' » → « ' + close.club + ' »', reason: close.why, checked: true });
+                    }
+                    rememberClub(e.club);
+                }
+            }
+
+            var info = bulkLinePerson(e);
+            var person = info.person;
+
+            // 2. Club connu collé au nom (« Dupont Jean Boulaie »), ligne sans club
+            // (pas sur une ligne avec des chiffres : temps, épreuve mal lue)
+            if (!e.club && !info.swim && !/\d/.test(person)) {
+                var words = person.split(/\s+/).filter(Boolean);
+                var t = words.map(function(w) { return clubTokens(w).join(' '); });
+                var same = function(a, b) { return a.length === b.length && a.every(function(x, j) { return x === b[j]; }); };
+                for (var c = 0; c < splitClubs.length; c++) {
+                    var ct = splitClubs[c].tokens, n = ct.length;
+                    if (!n || words.length - n < 2) continue;
+                    var rest = null;
+                    if (same(t.slice(words.length - n), ct)) rest = words.slice(0, words.length - n).join(' ');
+                    else if (same(t.slice(0, n), ct)) rest = words.slice(n).join(' ');
+                    if (rest) {
+                        suggest({ index: i, kind: 'split', from: person, to: rest, club: splitClubs[c].club,
+                            label: '« ' + person + ' » → ' + rest + ', club ' + splitClubs[c].club, reason: 'club connu dans le nom', checked: true });
+                        break;
+                    }
+                }
+            }
+
+            // 3. Nom : même personne aux accents / à l'ordre des mots près (sûr), sinon proche
+            var key = normalizeNameKey(person);
+            if (pendingName[key]) {
+                pendingName[key].indexes.push(i);
+                return;
+            }
+            var exact = peopleByKey[key];
+            // Seule la casse diffère : la saisie (mise en forme) est gardée
+            if (exact && exact.name.toLowerCase() !== person.toLowerCase()) {
+                var renamed = info.swim ? replacePersonInLine(e.name, person, exact.name) : exact.name;
+                if (renamed) {
+                    autoFix(i, '« ' + person + ' » → « ' + exact.name + ' »');
+                    e.name = renamed;
+                    person = exact.name;
+                }
+            }
+            if (exact) {
+                if (!e.club && !info.club && exact.club) {
+                    autoFix(i, person + ' : club ' + exact.club + ' (déjà connu)');
+                    e.club = exact.club;
+                }
+            } else if (compare) {
+                var best = null;
+                var clubA = clubTokens(e.club || info.club).join(' ');
+                people.forEach(function(p) {
+                    var r = compare(person, p.name);
+                    if (!r || r.weak) return;
+                    // Mots en plus (noms composés « Martin-Durand ») chez un autre club :
+                    // presque toujours deux personnes, pas la peine de demander
+                    var clubB = clubTokens(p.club).join(' ');
+                    var extraWords = r.reasons.some(function(x) { return / en plus/.test(x) && !/article/.test(x); });
+                    if (extraWords && clubA && clubB && clubA !== clubB) return;
+                    if (!best || r.score > best.r.score) best = { p: p, r: r };
+                });
+                if (best) {
+                    var clubB = clubTokens(best.p.club).join(' ');
+                    var otherClub = clubA && clubB && clubA !== clubB;
+                    var reasons = best.r.reasons.slice();
+                    if (otherClub) reasons.push('club différent');
+                    pendingName[key] = suggest({ index: i, kind: 'name', from: person, to: best.p.name, club: best.p.club,
+                        label: '« ' + person + ' » → « ' + best.p.name + ' »' + (best.p.club ? ' (' + best.p.club + ')' : ''),
+                        reason: reasons.join(', '), checked: best.r.score >= 80 && !best.r.weak && !otherClub });
+                }
+            }
+            rememberPerson(person, e.club || info.club);
+        });
+        return { entries: out, autoFixes: autoFixes, suggestions: suggestions };
+    }
+
+    // Applique les suggestions retenues (ids) aux lignes
+    function applyParticipantSuggestions(entries, suggestions, acceptedIds) {
+        var accepted = {};
+        (acceptedIds || []).forEach(function(id) { accepted[id] = true; });
+        var out = entries.map(function(e) { return Object.assign({}, e); });
+        suggestions.forEach(function(s) {
+            if (!accepted[s.id]) return;
+            s.indexes.forEach(function(index) { applyOne(s, out[index]); });
+        });
+        return out;
+    }
+
+    function applyOne(s, e) {
+        if (!e) return;
+        if (s.kind === 'club') {
+            e.club = s.to;
+        } else if (s.kind === 'split') {
+            e.name = s.to;
+            if (!e.club) e.club = s.club;
+        } else if (s.kind === 'name') {
+            var info = bulkLinePerson(e);
+            var renamed = info.swim ? replacePersonInLine(e.name, info.person, s.to) : s.to;
+            if (renamed) e.name = renamed;
+            if (!e.club && !info.club && s.club) e.club = s.club;
+        }
+    }
+
+    // Contenu du panneau « 🔍 À vérifier » (participants Courses et joueurs Matchs) :
+    // cases .bulk-review-check (data-id = id de la suggestion) + corrections sûres repliées
+    function renderNameReviewHTML(review, noun) {
+        noun = noun || 'participant';
+        var lineOf = function(item) {
+            return (item.indexes.length > 1 ? 'lignes ' : 'ligne ') + item.indexes.map(function(i) { return i + 1; }).join(', ');
+        };
+        return '<p style="margin: 0 0 10px; font-size: 14px;"><strong>🔍 ' + review.suggestions.length + ' point(s) à vérifier</strong> avant d\'ajouter ' +
+            review.entries.length + ' ' + noun + '(s). Cochez ce qu\'il faut corriger, décochez ce qui est juste tel quel.</p>' +
+            '<ul class="bulk-review-list">' +
+            review.suggestions.map(function(s) {
+                return '<li><label><input type="checkbox" class="bulk-review-check" data-id="' + s.id + '"' + (s.checked ? ' checked' : '') + '> ' +
+                    '<span>' + escapeLaneHtml(s.label) + '</span></label>' +
+                    '<span class="bulk-review-why">' + lineOf(s) + (s.reason ? ' · ' + escapeLaneHtml(s.reason) : '') + '</span></li>';
+            }).join('') + '</ul>' +
+            (review.autoFixes.length ? '<details class="bulk-review-auto"><summary>✅ ' + review.autoFixes.length + ' correction(s) sûre(s) déjà faite(s)</summary><ul>' +
+                review.autoFixes.map(function(f) { return '<li>' + lineOf(f) + ' : ' + escapeLaneHtml(f.label) + '</li>'; }).join('') + '</ul></details>' : '');
+    }
+
+    // Ids des suggestions cochées dans un panneau
+    function checkedReviewIds(root) {
+        return Array.prototype.filter.call((root || document).querySelectorAll('.bulk-review-check'), function(c) { return c.checked; })
+            .map(function(c) { return Number(c.getAttribute('data-id')); });
+    }
+
+    // Panneau « 🔍 À vérifier » dans la fenêtre : la saisie est masquée (gardée), chaque
+    // suggestion a sa case ; « ← Modifier la saisie » revient sans rien perdre
+    function showBulkReview(dayNumber, review) {
+        var modal = document.getElementById('addParticipantsModal-' + dayNumber);
+        if (!modal) return;
+        modal._bulkReview = review;
+        var dialog = modal.querySelector('.bulk-participants-dialog');
+        var old = document.getElementById('bulk-review-' + dayNumber);
+        if (old) old.remove();
+        Array.prototype.forEach.call(modal.querySelectorAll('[data-bulk-review]'), function(el) { el.remove(); });
+        Array.prototype.forEach.call(dialog.querySelectorAll('[data-bulk-input]'), function(el) { el.style.display = 'none'; });
+        dialog.style.maxWidth = '660px';
+
+        var html = '<div id="bulk-review-' + dayNumber + '" class="bulk-review">' + renderNameReviewHTML(review, 'participant') + '</div>';
+        dialog.querySelector('h3').insertAdjacentHTML('afterend', html);
+        // Boutons du panneau dans la barre du bas, à côté d'« Annuler »
+        var footer = document.getElementById('bulk-footer-' + dayNumber);
+        if (footer) {
+            footer.insertAdjacentHTML('afterbegin', '<button type="button" class="btn btn-secondary" data-bulk-review onclick="backToBulkInput(' + dayNumber + ')">← Modifier la saisie</button>');
+            footer.insertAdjacentHTML('beforeend', '<button type="button" class="btn btn-primary" data-bulk-review onclick="confirmBulkReview(' + dayNumber + ')">💾 Ajouter</button>');
+        }
+        var first = dialog.querySelector('.bulk-review-check');
+        if (first) first.focus();
+    }
+
+    function backToBulkInput(dayNumber) {
+        var modal = document.getElementById('addParticipantsModal-' + dayNumber);
+        if (!modal) return;
+        var panel = document.getElementById('bulk-review-' + dayNumber);
+        if (panel) panel.remove();
+        Array.prototype.forEach.call(modal.querySelectorAll('[data-bulk-review]'), function(el) { el.remove(); });
+        modal._bulkReview = null;
+        Array.prototype.forEach.call(modal.querySelectorAll('[data-bulk-input]'), function(el) { el.style.display = ''; });
+        var tablePanel = document.getElementById('bulk-panel-table-' + dayNumber);
+        setBulkParticipantsMode(dayNumber, tablePanel && !tablePanel.hidden ? 'table' : 'list', true);
+    }
+
+    function confirmBulkReview(dayNumber) {
+        var modal = document.getElementById('addParticipantsModal-' + dayNumber);
+        var review = modal && modal._bulkReview;
+        if (!review) return;
+        var ids = checkedReviewIds(modal);
+        commitBulkParticipants(dayNumber, applyParticipantSuggestions(review.entries, review.suggestions, ids),
+            review.autoFixes.length + ids.length);
+    }
+
+    global.analyzeNewParticipants = analyzeNewParticipants;
+    global.applyParticipantSuggestions = applyParticipantSuggestions;
+    global.renderNameReviewHTML = renderNameReviewHTML;
+    global.checkedReviewIds = checkedReviewIds;
+    global.backToBulkInput = backToBulkInput;
+    global.confirmBulkReview = confirmBulkReview;
 
     global.cancelAddParticipantsModal = cancelAddParticipantsModal;
     global.setBulkParticipantsMode = setBulkParticipantsMode;
@@ -3868,7 +4221,7 @@
         });
     }
 
-    // Clubs connus : ceux déjà présents dans la compétition, la liste des clubs
+    // Clubs connus : ceux déjà présents dans la compétition (Courses et Matchs), la liste des clubs
     // (onglet Clubs) et la liste des clubs reconnus à l'import natation.
     function collectKnownClubs() {
         var byKey = {};
@@ -3879,6 +4232,13 @@
             if (key && !byKey[key]) byKey[key] = c;
         };
         forEachChronoEntry(function(p) { add(p.club); });
+        // Clubs des joueurs des journées Matchs
+        Object.keys(global.championship.days || {}).forEach(function(d) {
+            var players = (global.championship.days[d] || {}).players;
+            Object.keys(players || {}).forEach(function(div) {
+                (Array.isArray(players[div]) ? players[div] : []).forEach(function(pl) { if (pl && typeof pl === 'object') add(pl.club); });
+            });
+        });
         if (global.clubsModule && global.clubsModule.getClubsList) {
             try { (global.clubsModule.getClubsList() || []).forEach(add); } catch (e) { /* ignore */ }
         }

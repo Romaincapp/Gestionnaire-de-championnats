@@ -95,6 +95,14 @@ async function openFresh(browser) {
     await btn(page, '➕ Participants');
     await page.fill('#bulk-participants-1', LINES.join('\n'));
     await btn(page, '💾 Ajouter');
+    // Contrôle des noms / clubs : sur cette liste, seulement des rapprochements
+    // incertains (noms composés), proposés décochés → on ajoute tel quel
+    if (await page.locator('#bulk-review-1').count()) {
+        const checked = await page.locator('#bulk-review-1 .bulk-review-check:checked').count();
+        check(checked === 0, `contrôle à l'ajout : aucune correction cochée d'office sur la liste réelle (${checked})`);
+        await snap(page, 'controle-ajout');
+        await btn(page, '💾 Ajouter');
+    }
     const nPart = await state(page, () => championship.days[1].chronoData.participants.length);
     check(nPart === LINES.length, `participants disponibles : ${nPart}/${LINES.length}`);
 

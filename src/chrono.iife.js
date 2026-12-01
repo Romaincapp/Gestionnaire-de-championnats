@@ -3054,6 +3054,10 @@ window.generateSwimmingSeries = function(dayNumber, sourceDayNumber, lanesPerSer
         return null;
     }
 
+    // Une régénération relit les lignes d'origine : y reporter les corrections faites
+    // depuis la génération précédente (✏️, Harmoniser les noms / les clubs)
+    applySwimmingCorrections(dayData.chronoData, parsed);
+
     // Grouper par épreuve
     var events = dayData.chronoData.events;
     var eventGroups = {};
@@ -3526,6 +3530,34 @@ function splitSwimmingLine(line, sep) {
 // Récupérer les lignes brutes de la journée source
 // Club / catégorie de chaque ligne source d'une journée Courses (champs de la fiche),
 // pour compléter ce que la ligne elle-même ne dit pas
+/**
+ * Corrections faites sur les fiches générées par « 🏁 Séries automatiques » (nom,
+ * club, catégorie modifiés par ✏️, « Harmoniser les noms » ou « Harmoniser les
+ * clubs ») : chaque fiche garde sa ligne d'origine (swimRaw), que la régénération
+ * relit. Les entrées relues de ces lignes reprennent donc la valeur actuelle de la
+ * fiche, sinon la régénération remettait l'ancien nom et effaçait le club.
+ * Retourne le nombre d'entrées modifiées.
+ */
+function applySwimmingCorrections(chronoData, entries) {
+    var byRaw = {};
+    ((chronoData && chronoData.participants) || []).forEach(function(p) {
+        if (p && p.swimImport && p.swimRaw && !byRaw[p.swimRaw]) byRaw[p.swimRaw] = p;
+    });
+    var changed = 0;
+    (entries || []).forEach(function(entry) {
+        var p = entry && entry.rawName ? byRaw[entry.rawName] : null;
+        if (!p) return;
+        var before = [entry.swimmerName, entry.club, entry.category].join('|');
+        // « Nageur 12 » : nom de repli d'une ligne sans nom, pas une correction
+        if (p.name && !/^Nageur \d+$/.test(p.name)) entry.swimmerName = p.name;
+        entry.club = p.club || '';
+        entry.category = p.category || '';
+        if ([entry.swimmerName, entry.club, entry.category].join('|') !== before) changed++;
+    });
+    return changed;
+}
+window.applySwimmingCorrections = applySwimmingCorrections;
+
 function getSwimmingSourceInfo(sourceDayNumber) {
     var info = {};
     var srcDay = championship.days[sourceDayNumber];
@@ -3856,6 +3888,8 @@ window.previewSwimmingImport = function(dayNumber) {
     var defaultEvent = getSwimmingDefaultEventInfo(targetDayNumber);
     var collected = collectSwimmingEntries(sourceDayNumber, defaultEvent);
     var parsed = collected.parsed;
+    // Aperçu fidèle : noms et clubs corrigés depuis la génération précédente
+    applySwimmingCorrections(championship.days[targetDayNumber].chronoData, parsed);
     var errors = collected.errors;
 
     // Grouper par épreuve
