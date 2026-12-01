@@ -33,6 +33,13 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-01 — Courses : export / import de tout le championnat
+
+- **Contexte** : compétition 100 % Courses (J1 + J2). Le 💾 d'une journée Courses n'exporte que cette journée, et « Exporter le championnat » / « Un championnat » / « Plusieurs journées » n'existaient que dans la barre des journées Matchs : impossible de sauvegarder les deux journées en un fichier.
+- **Fait** : 💾 des Courses → menu « 💾 ▾ » (`toggleChronoExportMenu`, `getChronoExportChoices`) : « Cette journée » / « Tout le championnat ». « 📥 Importer ▾ » chrono : + « Un championnat », « Plusieurs journées », « Ajouter à la suite ». Aller-retour vérifié dans un vrai navigateur (2 journées Courses → export championnat → réimport : J1 et J2 retrouvées).
+- **Fichiers/modules touchés** : `src/init.iife.js`, `src/multisport.iife.js`, `tests/unit/chronoExportImportMenus.test.js`, `tests/e2e/natation.e2e.js` (étape 10 passe par le menu), `tests/e2e/screens.js`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅ · TODO.md — · claude.md —
+
 ### 2026-11-19 — Score unique : additions dans la case
 
 - **Contexte** : demande utilisateur — en mode score unique, pouvoir taper une addition dans la case, voir le résultat dans la case et garder un aperçu du calcul en gris clair entre le nom et la case.

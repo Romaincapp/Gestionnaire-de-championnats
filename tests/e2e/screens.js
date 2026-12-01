@@ -128,6 +128,8 @@ function buildScreens(page, info) {
         ['modal-poules-import-classements', call('switchTab(1); showImportPoolRankingsModal(1)')],
         ['modal-poules-ajout-match', call('switchTab(1); showAddPoolMatchModal(1, 1, 0)')],
         ['modal-poules-prerempli', call(`switchTab(1); var m=document.getElementById('poolPreFillStrategyModal'); if (m) m.style.display='block'`)],
+        ['menu-chrono-import', call('switchTab(2); toggleImportMenu(2, null, "chrono")')],
+        ['menu-chrono-export', call('switchTab(2); toggleChronoExportMenu(2, null)')],
         ['modal-chrono-epreuve', call('switchTab(2); showAddEventModalForDay(2)')],
         ['modal-chrono-modifier-epreuve', call(`switchTab(2); editEventForDay(2, ${JSON.stringify(info.event)})`)],
         ['modal-chrono-serie', call(`switchTab(2); showAddSerieModalForDayAndEvent(2, ${JSON.stringify(info.event)})`)],
