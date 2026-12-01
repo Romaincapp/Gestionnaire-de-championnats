@@ -135,6 +135,8 @@ function buildScreens(page, info) {
         ['modal-chrono-serie', call(`switchTab(2); showAddSerieModalForDayAndEvent(2, ${JSON.stringify(info.event)})`)],
         ['modal-chrono-participants-manuel', call('switchTab(2); showAddParticipantManualModal(2)')],
         ['modal-chrono-participants-tableau', call("switchTab(2); showAddParticipantManualModal(2); setBulkParticipantsMode(2, 'table', true)")],
+        // Panneau « 🔍 À vérifier » (nom proche dans le même ajout)
+        ['modal-chrono-participants-verifier', call("switchTab(2); showAddParticipantManualModal(2); setBulkParticipantsMode(2, 'list', true); document.getElementById('bulk-participants-2').value = 'Bernard Camille\\nBernart Camille'; saveBulkParticipantsForDay(2)")],
         ['modal-chrono-modifier-participant', call(`switchTab(2); editParticipantInfo(2, ${JSON.stringify(info.participant)})`)],
         ['modal-chrono-editer-serie', call(`switchTab(2); editChronoSerie(2, ${JSON.stringify(info.serie)})`)],
         ['modal-chrono-saisie-resultats', call(`switchTab(2); enterSerieResults(2, ${JSON.stringify(info.serie2)})`)],

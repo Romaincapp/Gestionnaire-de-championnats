@@ -13,6 +13,15 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### 🔍 Courses : noms et clubs vérifiés dès l'ajout des participants
+- « ➕ Ajouter des participants » corrige d'office ce qui est sûr : club écrit autrement
+  qu'un club connu (« cn namur » → « CN Namur »), nom déjà connu tapé sans accent ou
+  inversé (« Martin Lea » → « Léa Martin »), club manquant repris de la même personne.
+- Les cas douteux s'affichent avant l'ajout, à cocher : nom proche d'un nageur connu
+  (faute de frappe), club collé au nom (« Durand Sophie CN Namur »), club proche d'un club
+  connu (« Aquaphiles » → « Aquaphiles SRA »). Une seule question par personne, même
+  inscrite à plusieurs épreuves. « ← Modifier la saisie » revient sans rien perdre.
+
 ### 🏁 Séries automatiques : les corrections ne sont plus perdues
 - Relancer « 🏁 Séries automatiques » (par exemple après avoir ajouté des participants)
   remettait l'ancienne orthographe des noms et effaçait les clubs corrigés avec ✏️,

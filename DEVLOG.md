@@ -33,6 +33,15 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-01 — Courses : contrôle des noms et des clubs à l'ajout des participants
+
+- **Contexte** : demande utilisateur — rendre la détection / harmonisation des clubs et des noms automatique dès l'ajout (et pas seulement après coup via 🔤 / 🏛️ Harmoniser). Choix : corrections sûres d'office + cas douteux à confirmer, seulement pour « ➕ Ajouter des participants » (Courses).
+- **Fait** : `saveBulkParticipantsForDay` passe par `analyzeNewParticipants(entries)` (pur, testable) : comparaison aux personnes connues (toutes journées Courses + joueurs Matchs), aux clubs connus (`collectKnownClubs`) et aux lignes précédentes du même ajout. Sûr : club à l'orthographe connue, nom identique aux accents / à l'ordre des mots près, club repris de la même personne. Douteux (panneau « 🔍 À vérifier » dans la fenêtre, cases à cocher, `confirmBulkReview` / `backToBulkInput`) : nom proche (`compareNamesForCheck` de `ranking.iife.js` ; liens fragiles et noms composés d'un autre club écartés), club connu collé au nom, club proche d'un club connu. Une suggestion par personne / club pour toutes ses lignes. Lignes de natation : seul le nom de la personne est remplacé (`replacePersonInLine`), épreuve et temps gardés. Sur la liste réelle de 150 nageurs : 1 correction sûre, 3 rapprochements proposés décochés.
+- **Fichiers/modules touchés** : `src/multisport.iife.js`, `styles.css`, `tests/unit/bulkParticipantsReview.test.js`, `tests/e2e/natation.e2e.js` (valide le panneau), `tests/e2e/screens.js` (écran `modal-chrono-participants-verifier`), `AGENTS.md`, `CHANGELOG.md`
+- **Commit(s)** : voir branche `claude/focused-volta-z8njwh`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅ · TODO.md ❌ (rien) · claude.md ❌ (rien)
+- **Suite possible** : même contrôle pour « ➕ Ajouter des joueurs » (Matchs) et l'import d'une autre journée, si demandé.
+
 ### 2026-12-01 — Séries automatiques : les corrections de noms / clubs survivent à une régénération
 
 - **Contexte** : question utilisateur — « si j'édite des noms, harmonise clubs et noms en Courses puis ajoute des gens, ça reste ? ». Vérifié : non, relancer « 🏁 Séries automatiques » relisait la ligne d'origine (`swimRaw`) des fiches générées et remettait l'ancien nom, sans club (le club saisi dans le tableau « Ajouter des participants » était aussi perdu, `getSwimmingSourceInfo` ignorant les fiches générées).
