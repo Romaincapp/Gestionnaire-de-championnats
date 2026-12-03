@@ -1088,10 +1088,10 @@
         var cols = isTableRow ? (row.closest('table').querySelectorAll('thead th').length || 1) : 0;
         row.innerHTML = (isTableRow ? '<td colspan="' + cols + '"><div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">' : '') +
             '<div style="display: flex; align-items: center; gap: 6px; flex: 1; flex-wrap: wrap;">' +
-            '<input type="number" id="edit-pbib-' + dayNumber + '-' + participantId + '" value="' + (p.bib != null ? p.bib : '') + '" min="0" placeholder="#" aria-label="Dossard" style="width: 55px; padding: 5px; border: 1px solid #8b5700; border-radius: 4px; font-size: 12px; text-align: center;">' +
-            '<input type="text" id="edit-pname-' + dayNumber + '-' + participantId + '" value="' + safeName + '" placeholder="Nom" style="flex: 1; min-width: 120px; padding: 5px; border: 1px solid #8b5700; border-radius: 4px; font-size: 12px;">' +
-            '<input type="text" id="edit-pclub-' + dayNumber + '-' + participantId + '" value="' + safeClub + '" placeholder="Club" style="width: 110px; padding: 5px; border: 1px solid #8b5700; border-radius: 4px; font-size: 12px;">' +
-            '<input type="text" id="edit-pcategory-' + dayNumber + '-' + participantId + '" list="categoryListRow-' + dayNumber + '-' + participantId + '" value="' + safeCategory + '" placeholder="Catégorie" style="width: 100px; padding: 5px; border: 1px solid #8b5700; border-radius: 4px; font-size: 12px;">' +
+            '<input type="number" id="edit-pbib-' + dayNumber + '-' + participantId + '" onkeydown="participantEditKey(event, ' + dayNumber + ', ' + participantId + ')" value="' + (p.bib != null ? p.bib : '') + '" min="0" placeholder="#" aria-label="Dossard" style="width: 55px; padding: 5px; border: 1px solid #8b5700; border-radius: 4px; font-size: 12px; text-align: center;">' +
+            '<input type="text" id="edit-pname-' + dayNumber + '-' + participantId + '" onkeydown="participantEditKey(event, ' + dayNumber + ', ' + participantId + ')" value="' + safeName + '" placeholder="Nom" style="flex: 1; min-width: 120px; padding: 5px; border: 1px solid #8b5700; border-radius: 4px; font-size: 12px;">' +
+            '<input type="text" id="edit-pclub-' + dayNumber + '-' + participantId + '" onkeydown="participantEditKey(event, ' + dayNumber + ', ' + participantId + ')" value="' + safeClub + '" placeholder="Club" style="width: 110px; padding: 5px; border: 1px solid #8b5700; border-radius: 4px; font-size: 12px;">' +
+            '<input type="text" id="edit-pcategory-' + dayNumber + '-' + participantId + '" onkeydown="participantEditKey(event, ' + dayNumber + ', ' + participantId + ')" list="categoryListRow-' + dayNumber + '-' + participantId + '" value="' + safeCategory + '" placeholder="Catégorie" style="width: 100px; padding: 5px; border: 1px solid #8b5700; border-radius: 4px; font-size: 12px;">' +
             buildCategoryDatalist(dayNumber).replace('categoryList-' + dayNumber, 'categoryListRow-' + dayNumber + '-' + participantId) +
             '</div>' +
             '<div style="display: flex; gap: 4px; flex-shrink: 0;">' +
@@ -1100,9 +1100,22 @@
             '</div>' + (isTableRow ? '</div></td>' : '');
 
         var nameInput = document.getElementById('edit-pname-' + dayNumber + '-' + participantId);
-        if (nameInput) { nameInput.focus(); nameInput.select(); }
+        if (nameInput) { nameInput.focus({ preventScroll: true }); nameInput.select(); }
     }
     global.editParticipantInfo = editParticipantInfo;
+
+    // Ligne en édition : Entrée enregistre, Échap annule (sans quitter sa place dans la liste)
+    function participantEditKey(event, dayNumber, participantId) {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            saveParticipantInfo(dayNumber, participantId);
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            refreshChronoDisplay(dayNumber);
+        }
+    }
+    global.participantEditKey = participantEditKey;
 
     /**
      * Enregistre le nom / dossard édités et propage le changement aux séries.
@@ -6094,10 +6107,37 @@
         showNotification(msg, 'success');
     }
 
+    // Redessine l'écran Courses de la journée SANS perdre sa place : défilement de la page
+    // et des listes (Participants disponibles…) et filtre tapé dans les tableaux sont
+    // repris. Avant, modifier ou retirer un participant renvoyait en haut de la liste.
     function refreshChronoDisplay(dayNumber) {
         var container = document.getElementById('chrono-content-' + dayNumber);
-        if (container) {
-            container.innerHTML = renderChronoInterfaceForDay(dayNumber);
+        if (!container) return;
+        var pageX = window.pageXOffset || 0, pageY = window.pageYOffset || 0;
+        var scrolls = [];
+        container.querySelectorAll('[id]').forEach(function(el) {
+            if (el.scrollTop > 0 || el.scrollLeft > 0) scrolls.push({ id: el.id, top: el.scrollTop, left: el.scrollLeft });
+        });
+        var filters = [];
+        container.querySelectorAll('.player-table-wrap[data-table] .pt-filter').forEach(function(input) {
+            var wrap = input.closest('.player-table-wrap');
+            if (input.value) filters.push({ table: wrap.getAttribute('data-table'), value: input.value });
+        });
+
+        container.innerHTML = renderChronoInterfaceForDay(dayNumber);
+
+        filters.forEach(function(f) {
+            var input = container.querySelector('.player-table-wrap[data-table="' + f.table + '"] .pt-filter');
+            if (!input) return;
+            input.value = f.value;
+            if (typeof global.filterPlayerTable === 'function') global.filterPlayerTable(input);
+        });
+        scrolls.forEach(function(sc) {
+            var el = document.getElementById(sc.id);
+            if (el && container.contains(el)) { el.scrollTop = sc.top; el.scrollLeft = sc.left; }
+        });
+        if ((window.pageYOffset || 0) !== pageY || (window.pageXOffset || 0) !== pageX) {
+            try { window.scrollTo(pageX, pageY); } catch (e) { /* jsdom */ }
         }
     }
 

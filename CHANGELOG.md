@@ -13,6 +13,12 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### 📍 Courses : modifier et retirer des participants sans perdre sa place
+- Après une modification ou un retrait, la liste « Participants disponibles » reste où elle
+  était (avant, elle revenait en haut) ; le filtre tapé est gardé. Vaut pour tout
+  rafraîchissement de l'écran Courses.
+- Ligne en édition : Entrée enregistre, Échap annule.
+
 ### 👥 Courses : nombre réel de participants
 - Le titre de la liste indique, quand des personnes nagent plusieurs épreuves, le nombre
   d'inscriptions et le nombre de personnes : « 👥 Participants disponibles (150 inscriptions

@@ -33,6 +33,13 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-03 — Courses : l'écran ne remonte plus après une modification
+
+- **Contexte** : demande utilisateur — modifier ou retirer un participant renvoyait la liste « Participants disponibles » en haut.
+- **Fait** : `refreshChronoDisplay(day)` garde le défilement de la page et de chaque élément à `id` qui défile (dont `#participants-list-N`) et le filtre `.pt-filter` des tableaux (réappliqué par `filterPlayerTable`). `participantEditKey(event, day, id)` : Entrée = `saveParticipantInfo`, Échap = annuler ; focus de l'édition sans défilement.
+- **Fichiers/modules touchés** : `src/multisport.iife.js`, `tests/unit/participantsListInfo.test.js`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅ · TODO.md ❌ · claude.md ❌
+
 ### 2026-12-03 — Courses : nombre réel de personnes dans « Participants disponibles »
 
 - **Contexte** : demande utilisateur — une personne inscrite à plusieurs épreuves gonflait le total affiché.

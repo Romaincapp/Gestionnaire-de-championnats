@@ -247,6 +247,50 @@ describe('nombre réel de participants', () => {
     });
 });
 
+describe('modifier / retirer sans perdre sa place', () => {
+    test('le filtre tapé et le défilement de la liste restent après un rafraîchissement', () => {
+        const filter = () => document.querySelector('.participant-table-wrap .pt-filter');
+        filter().value = 'anne';
+        window.filterPlayerTable(filter());
+        const list = document.getElementById('participants-list-1');
+        Object.defineProperty(list, 'scrollTop', { value: 120, configurable: true });
+        let restored = null;
+        const proto = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+        Object.defineProperty(Element.prototype, 'scrollTop', {
+            configurable: true,
+            get() { return proto.get.call(this); },
+            set(v) { if (this.id === 'participants-list-1') restored = v; proto.set.call(this, v); },
+        });
+        try {
+            const bob = cd().participants.find(x => x.name === 'Bob Durand');
+            window.editParticipantInfo(1, bob.id);
+            document.getElementById('edit-pname-1-' + bob.id).value = 'Bob Dupont';
+            window.saveParticipantInfo(1, bob.id);
+        } finally {
+            Object.defineProperty(Element.prototype, 'scrollTop', proto);
+        }
+        expect(restored).toBe(120);
+        expect(filter().value).toBe('anne');
+        const visible = [...document.querySelectorAll('[id^="participant-row-1-"]')].filter(tr => !tr.hidden).map(tr => tr.dataset.name);
+        expect(visible).toEqual(['Anne Martin', 'Anne Martin']);
+    });
+
+    test('ligne en édition : Entrée enregistre, Échap annule', () => {
+        const bob = cd().participants.find(x => x.name === 'Bob Durand');
+        window.editParticipantInfo(1, bob.id);
+        const input = document.getElementById('edit-pname-1-' + bob.id);
+        input.value = 'Bob Entrée';
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        expect(bob.name).toBe('Bob Entrée');
+        window.editParticipantInfo(1, bob.id);
+        const again = document.getElementById('edit-pname-1-' + bob.id);
+        again.value = 'Pas gardé';
+        again.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(bob.name).toBe('Bob Entrée');
+        expect(document.getElementById('edit-pname-1-' + bob.id)).toBeNull();
+    });
+});
+
 describe('repli de « Participants disponibles »', () => {
     test('la flèche replie la liste, sur place, et le choix reste après un rafraîchissement', () => {
         const btn = () => document.getElementById('participants-toggle-1');
