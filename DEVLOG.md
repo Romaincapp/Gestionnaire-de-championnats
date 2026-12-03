@@ -33,6 +33,10 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-03 — Distance modifiable dans le ✏️ d'une épreuve
+- `src/multisport.iife.js` : champ « Distance (m) » dans `editEventForDay`, `getEventDistanceInfo`, `setEventDistance` (toutes les séries, `totalDistance` mis à l'échelle, cache `raceData`, refus pendant une course), `onEditEventDistanceInput` (le nom suit).
+- Tests : `tests/unit/editEventDistance.test.js` (5).
+
 ### 2026-12-03 — Listes : export CSV / Excel
 
 - **Contexte** : demande utilisateur — exporter en Excel les fiches et listes du menu « 📋 Listes ▾ ».
