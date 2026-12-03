@@ -113,6 +113,30 @@ describe('fiche individuelle', () => {
     });
 });
 
+describe('liste par épreuve (toutes les performances)', () => {
+    test('Courses : chaque performance de chaque journée, record perso marqué, absents en fin de liste', () => {
+        const { races } = calculateBestPerformances(true);
+        expect(races[0].entries.map(e => [e.rank, e.name, e.dayNumber, !!e.personalBest])).toEqual([
+            [1, 'Bob Durand', 2, true],
+            [2, 'Léa Martin', 3, true],
+            [3, 'Lea Martin', 2, false],
+            [4, 'Bob Durand', 3, false],
+        ]);
+        expect(races[0].people).toBe(2);
+        expect(races[0].outOfRace.map(o => [o.name, o.status, o.dayNumber])).toEqual([['Zoé Petit', 'dns', 3]]);
+    });
+
+    test('document : compte des performances et des personnes, absent signalé', () => {
+        const box = document.createElement('div');
+        box.innerHTML = buildBestPerformancesHTML(true);
+        expect(box.textContent).toMatch(/toutes les performances par épreuve/);
+        expect(box.textContent).toMatch(/4 performances · 2 personnes/);
+        expect(box.textContent).toMatch(/record perso/);
+        expect(box.textContent).toMatch(/Zoé Petit.*Absent \(DNS\)/);
+        expect(box.textContent).toMatch(/Division 1 · toutes les journées/);
+    });
+});
+
 describe('meilleures performances', () => {
     test('Courses : même épreuve sur plusieurs journées, meilleur temps de chacun', () => {
         const { races } = calculateBestPerformances();
@@ -148,6 +172,6 @@ test('menu « 📋 Listes ▾ » : fiche individuelle et meilleures performances
     document.body.innerHTML = '<button id="b">📋 Listes ▾</button>';
     toggleListsMenu(document.getElementById('b'));
     expect([...document.querySelectorAll('#listsMenu [role="menuitem"] .am-label')].map(e => e.textContent))
-        .toEqual(['Fiche individuelle', 'Meilleures performances']);
+        .toEqual(['Fiche individuelle', 'Meilleures performances', 'Liste par épreuve']);
     closeActionMenu(false);
 });

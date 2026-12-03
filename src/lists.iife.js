@@ -362,16 +362,20 @@
     // ---------------------------------------------------------------
 
     /**
-     * Toutes journées confondues, la meilleure performance de chaque personne :
-     * - races : par épreuve (même nom d'épreuve, sans casse ni accents, dans toutes les
-     *   journées Courses) : meilleur temps (à distance égale ; plus longue distance
-     *   d'abord), classé, avec la journée et la série où il a été réalisé.
-     * - divisions : par division des journées Matchs : meilleur score (journées en score
-     *   unique) et meilleure journée (points du jour, puis différence, puis victoires).
+     * Performances par épreuve, toutes journées confondues.
+     * - all = false (🥇 meilleures performances) : la meilleure de chaque personne ;
+     * - all = true (📜 liste par épreuve) : toutes les performances (une personne peut
+     *   apparaître une fois par journée), son record marqué `personalBest` quand elle
+     *   en a plusieurs, et les absents / disqualifiés de l'épreuve (`outOfRace`).
+     * races : par épreuve (même nom d'épreuve, sans casse ni accents, dans toutes les
+     *   journées Courses), au temps (plus longue distance d'abord), avec la journée et
+     *   la série. divisions : par division des journées Matchs, score (journées en score
+     *   unique) et journée (points du jour, puis différence, puis victoires).
      */
-    function calculateBestPerformances() {
+    function calculateBestPerformances(all) {
         var events = {}, eventOrder = [];
         var divisions = {};
+        function push(map, pk, item) { (map[pk] = map[pk] || []).push(item); }
         sortedDayNumbers().forEach(function(dayNumber) {
             var day = champ().days[dayNumber];
             if (!day) return;
@@ -381,15 +385,15 @@
                 (cd.events || []).forEach(function(evt) {
                     var key = personKey(evt.name);
                     if (!key) return;
-                    if (!events[key]) { events[key] = { eventName: evt.name, days: [], best: {}, fun: !!evt.fun }; eventOrder.push(key); }
+                    if (!events[key]) { events[key] = { eventName: evt.name, days: [], perfs: {}, outOfRace: [], fun: !!evt.fun }; eventOrder.push(key); }
                     var group = events[key];
                     var r = rankEvent(cd, evt);
-                    if (r.entries.length && group.days.indexOf(dayNumber) < 0) group.days.push(dayNumber);
+                    if ((r.entries.length || r.outOfRace.length) && group.days.indexOf(dayNumber) < 0) group.days.push(dayNumber);
                     r.entries.forEach(function(e) {
-                        var pk = personKey(e.name);
-                        var cand = { name: e.name, club: e.club, category: e.category, time: e.time, distance: e.distance, dayNumber: dayNumber, serieName: e.serieName };
-                        var cur = group.best[pk];
-                        if (!cur || compareRace(cand, cur) < 0) group.best[pk] = cand;
+                        push(group.perfs, personKey(e.name), { name: e.name, club: e.club, category: e.category, time: e.time, distance: e.distance, dayNumber: dayNumber, serieName: e.serieName });
+                    });
+                    r.outOfRace.forEach(function(o) {
+                        group.outOfRace.push({ name: o.name, club: o.club, status: o.status, dayNumber: dayNumber, serieName: o.serieName });
                     });
                 });
                 return;
@@ -398,44 +402,54 @@
                 var names = (day.players && day.players[division] || []).map(playerName)
                     .filter(function(n) { return n && n.toUpperCase() !== 'BYE'; });
                 if (!names.length) return;
-                var div = divisions[division] = divisions[division] || { division: division, bestScore: {}, bestDay: {} };
+                var div = divisions[division] = divisions[division] || { division: division, scores: {}, days: {} };
                 names.forEach(function(name) {
                     var pk = personKey(name);
                     if (isSingle(dayNumber)) {
                         var score = typeof global.getSingleScore === 'function' ? global.getSingleScore(dayNumber, division, name) : null;
                         if (score === null || score === undefined) return;
-                        var curS = div.bestScore[pk];
-                        if (!curS || score > curS.score) div.bestScore[pk] = { name: name, score: score, dayNumber: dayNumber };
+                        push(div.scores, pk, { name: name, score: score, dayNumber: dayNumber });
                         return;
                     }
                     var st = typeof global.calculatePlayerStats === 'function' ? global.calculatePlayerStats(dayNumber, division, name) : null;
                     if (!st || !(st.matchesPlayed > 0)) return;
-                    var cand = { name: name, dayNumber: dayNumber, points: st.totalPoints, wins: st.wins, draws: st.draws || 0, losses: st.losses, diff: st.pointsWon - st.pointsLost, played: st.matchesPlayed };
-                    var cur = div.bestDay[pk];
-                    if (!cur || compareDay(cand, cur) < 0) div.bestDay[pk] = cand;
+                    push(div.days, pk, { name: name, dayNumber: dayNumber, points: st.totalPoints, wins: st.wins, draws: st.draws || 0, losses: st.losses, diff: st.pointsWon - st.pointsLost, played: st.matchesPlayed });
                 });
             });
         });
 
+        // Meilleure de chaque personne, ou toutes (record personnel marqué)
+        function pick(map, compare) {
+            var out = [];
+            Object.keys(map).forEach(function(pk) {
+                var list = map[pk].slice().sort(compare);
+                if (!all) { out.push(list[0]); return; }
+                list.forEach(function(item, i) { item.personalBest = list.length > 1 && i === 0; out.push(item); });
+            });
+            return out;
+        }
+        function byScore(a, b) { return b.score - a.score; }
+
         var races = eventOrder.map(function(key) {
             var g = events[key];
-            var list = Object.keys(g.best).map(function(k) { return g.best[k]; }).sort(compareRace);
+            var list = pick(g.perfs, compareRace).sort(function(a, b) { return compareRace(a, b) || a.dayNumber - b.dayNumber; });
             assignRanks(list, samePerf);
             var dist = {};
             list.forEach(function(e) { dist[e.distance || 0] = true; });
-            return { eventName: g.eventName, days: g.days, fun: g.fun, showDistance: Object.keys(dist).length > 1,
-                showClub: list.some(function(e) { return !!e.club; }), entries: list };
-        }).filter(function(g) { return g.entries.length > 0; });
+            return { eventName: g.eventName, days: g.days.sort(function(x, y) { return x - y; }), fun: g.fun, showDistance: Object.keys(dist).length > 1,
+                showClub: list.some(function(e) { return !!e.club; }) || (all && g.outOfRace.some(function(o) { return !!o.club; })),
+                people: Object.keys(g.perfs).length, entries: list, outOfRace: all ? g.outOfRace : [] };
+        }).filter(function(g) { return g.entries.length > 0 || g.outOfRace.length > 0; });
 
         var divs = Object.keys(divisions).map(Number).sort(function(a, b) { return a - b; }).map(function(d) {
             var div = divisions[d];
-            var scores = Object.keys(div.bestScore).map(function(k) { return div.bestScore[k]; })
-                .sort(function(a, b) { return (b.score - a.score) || a.name.localeCompare(b.name, 'fr'); });
+            var scores = pick(div.scores, byScore)
+                .sort(function(a, b) { return (b.score - a.score) || a.name.localeCompare(b.name, 'fr') || a.dayNumber - b.dayNumber; });
             assignRanks(scores, function(a, b) { return a.score === b.score; });
-            var bestDays = Object.keys(div.bestDay).map(function(k) { return div.bestDay[k]; })
-                .sort(function(a, b) { return compareDay(a, b) || a.name.localeCompare(b.name, 'fr'); });
-            assignRanks(bestDays, function(a, b) { return compareDay(a, b) === 0; });
-            return { division: d, scores: scores, days: bestDays };
+            var days = pick(div.days, compareDay)
+                .sort(function(a, b) { return compareDay(a, b) || a.name.localeCompare(b.name, 'fr') || a.dayNumber - b.dayNumber; });
+            assignRanks(days, function(a, b) { return compareDay(a, b) === 0; });
+            return { division: d, scores: scores, days: days };
         }).filter(function(d) { return d.scores.length || d.days.length; });
 
         return { races: races, divisions: divs };
@@ -451,41 +465,55 @@
         return rank <= 3 ? ['🥇', '🥈', '🥉'][rank - 1] + ' ' : '';
     }
 
-    function buildBestPerformancesHTML() {
-        var data = calculateBestPerformances();
+    function nameCell(e) {
+        return '<td><strong>' + esc(e.name) + '</strong>' + (e.personalBest ? ' <span class="pb" title="Meilleure performance de cette personne">★ record perso</span>' : '') + '</td>';
+    }
+
+    // all = false : meilleures performances ; true : toutes les performances par épreuve
+    function buildBestPerformancesHTML(all) {
+        var data = calculateBestPerformances(all);
         var html = '';
         if (data.races.length) {
-            html += '<h2>🏁 Courses — meilleure performance par épreuve</h2>';
+            html += all ? '<h2>🏁 Courses — toutes les performances par épreuve</h2>' : '<h2>🏁 Courses — meilleure performance par épreuve</h2>';
             data.races.forEach(function(g) {
+                var count = all
+                    ? g.entries.length + ' performance' + (g.entries.length > 1 ? 's' : '') + ' · ' + g.people + ' personne' + (g.people > 1 ? 's' : '')
+                    : g.entries.length + ' participant' + (g.entries.length > 1 ? 's' : '');
                 html += '<div class="division"><h3>' + esc(g.eventName) + (g.fun ? ' 🎉' : '') +
                     ' <span class="muted">· ' + (g.days.length > 1 ? 'journées ' : 'journée ') + g.days.map(function(d) { return 'J' + d; }).join(', ') +
-                    ' · ' + g.entries.length + ' participant' + (g.entries.length > 1 ? 's' : '') + '</span></h3>';
+                    ' · ' + count + '</span></h3>';
+                var cols = 4 + (g.showClub ? 1 : 0) + (g.showDistance ? 1 : 0);
                 html += '<table><thead><tr><th>Rang</th><th>Nom</th>' + (g.showClub ? '<th>Club</th>' : '') + (g.showDistance ? '<th>Distance</th>' : '') + '<th>Temps</th><th>Réalisé</th></tr></thead><tbody>';
                 g.entries.forEach(function(e) {
-                    html += '<tr><td class="rank">' + medal(e.rank) + e.rank + '</td><td><strong>' + esc(e.name) + '</strong></td>' + (g.showClub ? '<td>' + esc(e.club || '—') + '</td>' : '') +
+                    html += '<tr><td class="rank">' + medal(e.rank) + e.rank + '</td>' + nameCell(e) + (g.showClub ? '<td>' + esc(e.club || '—') + '</td>' : '') +
                         (g.showDistance ? '<td class="num">' + (e.distance || 0) + ' m</td>' : '') +
                         '<td class="num">' + esc(formatTime(e.time)) + '</td><td class="muted">J' + e.dayNumber + (e.serieName ? ' · ' + esc(e.serieName) : '') + '</td></tr>';
                 });
+                g.outOfRace.forEach(function(o) {
+                    html += '<tr class="out"><td class="rank">—</td><td>' + esc(o.name) + '</td>' + (g.showClub ? '<td>' + esc(o.club || '—') + '</td>' : '') +
+                        (g.showDistance ? '<td></td>' : '') + '<td>' + (o.status === 'disq' ? 'Disqualifié' : 'Absent (DNS)') + '</td><td class="muted">J' + o.dayNumber + (o.serieName ? ' · ' + esc(o.serieName) : '') + '</td></tr>';
+                });
+                if (!g.entries.length && !g.outOfRace.length) html += '<tr><td colspan="' + cols + '">—</td></tr>';
                 html += '</tbody></table></div>';
             });
         }
         if (data.divisions.length) {
-            html += '<h2>⚔️ Matchs — meilleure performance par division</h2>';
+            html += all ? '<h2>⚔️ Matchs — toutes les journées par division</h2>' : '<h2>⚔️ Matchs — meilleure performance par division</h2>';
             data.divisions.forEach(function(d) {
                 html += '<div class="division">';
                 if (d.scores.length) {
-                    html += '<h3>Division ' + d.division + ' · meilleur score</h3>';
+                    html += '<h3>Division ' + d.division + (all ? ' · tous les scores' : ' · meilleur score') + '</h3>';
                     html += '<table><thead><tr><th>Rang</th><th>Joueur</th><th>Score</th><th>Réalisé</th></tr></thead><tbody>';
                     d.scores.forEach(function(e) {
-                        html += '<tr><td class="rank">' + medal(e.rank) + e.rank + '</td><td><strong>' + esc(e.name) + '</strong></td><td class="num">' + esc(e.score) + '</td><td class="muted">J' + e.dayNumber + '</td></tr>';
+                        html += '<tr><td class="rank">' + medal(e.rank) + e.rank + '</td>' + nameCell(e) + '<td class="num">' + esc(e.score) + '</td><td class="muted">J' + e.dayNumber + '</td></tr>';
                     });
                     html += '</tbody></table>';
                 }
                 if (d.days.length) {
-                    html += '<h3>Division ' + d.division + ' · meilleure journée</h3>';
+                    html += '<h3>Division ' + d.division + (all ? ' · toutes les journées' : ' · meilleure journée') + '</h3>';
                     html += '<table><thead><tr><th>Rang</th><th>Joueur</th><th>Points</th><th>V · N · D</th><th>Diff</th><th>Réalisé</th></tr></thead><tbody>';
                     d.days.forEach(function(e) {
-                        html += '<tr><td class="rank">' + medal(e.rank) + e.rank + '</td><td><strong>' + esc(e.name) + '</strong></td><td class="num">' + e.points + '</td><td class="num">' +
+                        html += '<tr><td class="rank">' + medal(e.rank) + e.rank + '</td>' + nameCell(e) + '<td class="num">' + e.points + '</td><td class="num">' +
                             e.wins + ' · ' + e.draws + ' · ' + e.losses + '</td><td class="num">' + (e.diff > 0 ? '+' : '') + e.diff + '</td><td class="muted">J' + e.dayNumber + '</td></tr>';
                     });
                     html += '</tbody></table>';
@@ -521,6 +549,8 @@
             td.rank { white-space: nowrap; font-weight: 600; }
             td.win { color: #017239; font-weight: 600; }
             td.loss { color: #d03427; font-weight: 600; }
+            .pb { color: #8b5700; font-size: 11px; font-weight: 600; white-space: nowrap; }
+            tr.out td { color: #586566; }
             @media print {
                 .doc-toolbar { display: none !important; }
                 .person-sheet, .division { box-shadow: none; padding: 0; margin-bottom: 12px; }
@@ -555,7 +585,7 @@
     }
 
     function openBestPerformances() {
-        var body = buildBestPerformancesHTML();
+        var body = buildBestPerformancesHTML(false);
         if (!body) {
             alert('Aucune performance à lister : saisissez des temps de course ou des scores de matchs.');
             return false;
@@ -563,6 +593,16 @@
         return openDocument(buildListDocument('Meilleures performances — toutes journées', body));
     }
     global.openBestPerformances = openBestPerformances;
+
+    function openAllPerformances() {
+        var body = buildBestPerformancesHTML(true);
+        if (!body) {
+            alert('Aucune performance à lister : saisissez des temps de course ou des scores de matchs.');
+            return false;
+        }
+        return openDocument(buildListDocument('Toutes les performances par épreuve — toutes journées', body));
+    }
+    global.openAllPerformances = openAllPerformances;
 
     function openPersonSheets(names) {
         var body = buildPersonSheetsHTML(names);
@@ -630,7 +670,8 @@
     function toggleListsMenu(button) {
         global.toggleActionMenu('listsMenu', button, 'Listes', [
             { icon: '🪪', label: 'Fiche individuelle', hint: 'Parcours d\'une personne : matchs et courses', onclick: 'showPersonSheetModal()' },
-            { icon: '🥇', label: 'Meilleures performances', hint: 'Par épreuve et par division, toutes journées', onclick: 'openBestPerformances()' }
+            { icon: '🥇', label: 'Meilleures performances', hint: 'La meilleure de chacun, par épreuve et par division', onclick: 'openBestPerformances()' },
+            { icon: '📜', label: 'Liste par épreuve', hint: 'Toutes les performances, toutes journées', onclick: 'openAllPerformances()' }
         ], 'lists');
     }
     global.toggleListsMenu = toggleListsMenu;

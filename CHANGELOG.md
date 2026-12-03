@@ -22,6 +22,9 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 - 🥇 **Meilleures performances** : la meilleure performance de chacun, toutes journées
   confondues — par épreuve pour les courses (meilleur temps, avec la journée et la série),
   par division pour les matchs (meilleure journée, ou meilleur score en score unique).
+- 📜 **Liste par épreuve** : toutes les performances de chaque épreuve, toutes journées
+  confondues (une ligne par personne et par journée, « ★ record perso » sur sa meilleure,
+  absents et disqualifiés en fin de liste) ; pour les matchs, toutes les journées par division.
 
 ### 📍 Courses : modifier et retirer des participants sans perdre sa place
 - Après une modification ou un retrait, la liste « Participants disponibles » reste où elle
