@@ -13,6 +13,12 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### 👥 Courses : nombre réel de participants
+- Le titre de la liste indique, quand des personnes nagent plusieurs épreuves, le nombre
+  d'inscriptions et le nombre de personnes : « 👥 Participants disponibles (150 inscriptions
+  · 92 personnes) ». Une personne = même nom et même club (sans tenir compte des majuscules
+  ni des accents).
+
 ### 🗑️ Courses : retirer un participant aussi de ses séries
 - « Retirer de la liste » (menu « ⋯ » ou lignes cochées) : si la personne est placée dans
   des séries, une fenêtre liste ses inscriptions et propose « 📋 Retirer de la liste
