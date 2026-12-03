@@ -13,6 +13,14 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### 📊 Listes : export Excel (CSV)
+- Fiches individuelles, meilleures performances et liste par épreuve se téléchargent en
+  fichier CSV qui s'ouvre directement dans Excel (accents, colonnes et décimales à la
+  française), LibreOffice ou Google Sheets : bouton « 📊 Excel (CSV) » dans chaque document,
+  ou directement depuis le menu « 📋 Listes ▾ ».
+- Une ligne par performance (listes) ou par match / course (fiches) : facile à trier,
+  filtrer ou fusionner.
+
 ### 📋 Classement : fiches individuelles et meilleures performances
 - Nouveau bouton « 📋 Listes ▾ » dans l'onglet Classement (et Multisport).
 - 🪪 **Fiche individuelle** : tout le parcours d'une personne, toutes journées — matchs
