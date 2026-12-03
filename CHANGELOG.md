@@ -13,6 +13,15 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### 🗑️ Courses : retirer un participant aussi de ses séries
+- « Retirer de la liste » (menu « ⋯ » ou lignes cochées) : si la personne est placée dans
+  des séries, une fenêtre liste ses inscriptions et propose « 📋 Retirer de la liste
+  seulement » ou « 🗑️ Retirer aussi des séries » (résultats déjà saisis effacés, signalé
+  avant). Un nageur inscrit à plusieurs épreuves ne quitte que la série de la fiche retirée ;
+  une série dont la course tourne n'est pas touchée.
+- « 👥 Participants disponibles » se replie d'un clic sur son titre (flèche ▾/▸) pour
+  accéder plus vite aux épreuves ; le choix est gardé.
+
 ### 🔍 Courses et Matchs : noms et clubs vérifiés dès l'ajout
 - « ➕ Ajouter des participants » corrige d'office ce qui est sûr : club écrit autrement
   qu'un club connu (« cn namur » → « CN Namur »), nom déjà connu tapé sans accent ou

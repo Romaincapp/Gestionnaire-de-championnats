@@ -502,9 +502,15 @@
         var hasSeries = getDaySeriesByEvent(chronoData).length > 0;
         
         var html = '<div class="chrono-participants-section" style="background: white; border-radius: 8px; padding: 12px; margin-bottom: 15px; box-shadow: 0 1px 4px rgba(0,0,0,0.08);">';
-        html += '<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">';
-        html += '<h4 style="margin: 0; color: #2c3e50; font-size: 14px;">👥 Participants disponibles (' + participants.length + ')</h4>';
+        // Titre = bouton ▾/▸ qui replie la liste (préférence gardée dans ce navigateur)
+        var collapsed = isParticipantsListCollapsed();
+        html += '<div style="display: flex; justify-content: space-between; align-items: center;' + (collapsed ? '' : ' margin-bottom: 10px;') + '">';
+        html += '<h4 style="margin: 0; color: #2c3e50; font-size: 14px;"><button type="button" class="participants-collapse-btn" id="participants-toggle-' + dayNumber + '" ' +
+            'aria-expanded="' + (collapsed ? 'false' : 'true') + '" aria-controls="participants-body-' + dayNumber + '" ' +
+            'title="' + (collapsed ? 'Déplier la liste' : 'Replier la liste') + '" onclick="toggleParticipantsList(' + dayNumber + ')">' +
+            '<span class="participants-collapse-arrow" aria-hidden="true">' + (collapsed ? '▸' : '▾') + '</span> 👥 Participants disponibles (' + participants.length + ')</button></h4>';
         html += '</div>';
+        html += '<div id="participants-body-' + dayNumber + '"' + (collapsed ? ' hidden' : '') + '>';
         
         if (participants.length === 0) {
             html += '<p style="color: #566566; font-size: 12px; text-align: center; margin: 0; padding: 15px;">Aucun participant encore. Ajoutez-en avec ➕ Participants, ou importez depuis une autre journée avec 📥 Importer.</p>';
@@ -593,9 +599,34 @@
             html += '</div>';
         }
 
+        html += '</div>'; // participants-body
         html += '</div>';
         return html;
     }
+
+    var PARTICIPANTS_COLLAPSED_KEY = 'chronoParticipantsCollapsed';
+    function isParticipantsListCollapsed() {
+        try { return localStorage.getItem(PARTICIPANTS_COLLAPSED_KEY) === '1'; } catch (e) { return false; }
+    }
+
+    // Replie / déplie « Participants disponibles » (toutes les journées Courses : préférence
+    // de ce navigateur). Sur place, sans redessiner : filtre et cases cochées restent.
+    function toggleParticipantsList(dayNumber) {
+        var collapse = !isParticipantsListCollapsed();
+        try { localStorage.setItem(PARTICIPANTS_COLLAPSED_KEY, collapse ? '1' : '0'); } catch (e) { /* ignore */ }
+        var body = document.getElementById('participants-body-' + dayNumber);
+        var btn = document.getElementById('participants-toggle-' + dayNumber);
+        if (body) body.hidden = collapse;
+        if (btn) {
+            btn.setAttribute('aria-expanded', collapse ? 'false' : 'true');
+            btn.title = collapse ? 'Déplier la liste' : 'Replier la liste';
+            var arrow = btn.querySelector('.participants-collapse-arrow');
+            if (arrow) arrow.textContent = collapse ? '▸' : '▾';
+            if (btn.parentNode && btn.parentNode.parentNode) btn.parentNode.parentNode.style.marginBottom = collapse ? '0' : '10px';
+        }
+        return collapse;
+    }
+    global.toggleParticipantsList = toggleParticipantsList;
 
     // Où se trouve chaque nageur de la journée : par id de participant de série et, en
     // secours, par épreuve + nom (un nageur déplacé avec « + » a une nouvelle fiche de
@@ -728,7 +759,7 @@
         if (getDaySeriesByEvent(chronoData).length > 0) {
             items.push({ icon: '➕', label: 'Ajouter à une série', hint: 'Choisir la série (et le couloir)', onclick: 'showAddToSerieModal(' + dayNumber + ', ' + participantId + ')' });
         }
-        items.push({ icon: '🗑️', label: 'Retirer de la liste', hint: 'Les séries ne changent pas', type: 'danger', onclick: 'removeParticipantsFromPool(' + dayNumber + ', [' + participantId + '])' });
+        items.push({ icon: '🗑️', label: 'Retirer de la liste', hint: 'Et, au choix, de ses séries', type: 'danger', onclick: 'removeParticipantsFromPool(' + dayNumber + ', [' + participantId + '])' });
         global.toggleActionMenu('participantRowMenu', button, 'Actions pour ' + p.name, items, dayNumber + '|' + participantId);
     }
     global.openParticipantRowMenu = openParticipantRowMenu;
@@ -740,23 +771,141 @@
     global.removeSelectedParticipants = removeSelectedParticipants;
 
     /**
-     * Retire des fiches de la liste « Participants disponibles » (une confirmation).
-     * Les séries, résultats et classements ne changent pas : un nageur déjà placé reste
-     * dans sa série.
+     * Inscriptions en série des fiches `targets` (retirées de la liste), en ignorant les
+     * séries que d'autres fiches gardées (`remaining`) couvrent encore. Une fiche générée
+     * par « 🏁 Séries automatiques » (swimEventId) ne vise que les séries de son épreuve ;
+     * une autre fiche, sa copie de série (même id) ou son nom.
+     * Retourne [{ serie, sp, event }].
      */
-    function removeParticipantsFromPool(dayNumber, ids) {
+    function findSerieEntriesOfParticipants(chronoData, targets, remaining) {
+        var out = [];
+        remaining = remaining || [];
+        getDaySeriesByEvent(chronoData).forEach(function(group) {
+            var evId = group.event ? group.event.id : null;
+            group.series.forEach(function(serie) {
+                (serie.participants || []).forEach(function(sp) {
+                    if (!sp) return;
+                    var hit = targets.some(function(p) {
+                        if (p.swimEventId != null) {
+                            return evId === p.swimEventId && (sp.id === p.id || sameName(sp.name, p.name));
+                        }
+                        if (sp.id === p.id) return true;
+                        if (!sameName(sp.name, p.name)) return false;
+                        // Même nom encore dans la liste pour cette épreuve : pas cette personne-là
+                        return !remaining.some(function(r) {
+                            return sameName(r.name, p.name) && (r.swimEventId == null || r.swimEventId === evId);
+                        });
+                    });
+                    if (hit) out.push({ serie: serie, sp: sp, event: group.event });
+                });
+            });
+        });
+        return out;
+    }
+    global.findSerieEntriesOfParticipants = findSerieEntriesOfParticipants;
+
+    // Retire ces inscriptions de leurs séries (et leurs résultats), sauf dans une série
+    // dont la course tourne. Retourne { removed, skipped } (nombre d'inscriptions).
+    function removeSerieEntries(dayNumber, entries) {
+        var removed = 0, skipped = 0;
+        entries.forEach(function(e) {
+            if (isSerieRaceRunning(dayNumber, e.serie.id)) { skipped++; return; }
+            e.serie.participants = (e.serie.participants || []).filter(function(x) { return x !== e.sp; });
+            removeSerieResultOf(e.serie, e.sp);
+            // Copie en cache de course (série déjà ouverte) : sinon elle reviendrait à la réouverture
+            var rd = global.raceData;
+            if (rd) {
+                var caches = (rd.series || []).filter(function(rs) { return rs.id === e.serie.id && Number(rs.dayNumber) === Number(dayNumber); });
+                (rd.events || []).forEach(function(ev) {
+                    if (Number(ev.dayNumber) === Number(dayNumber)) (ev.series || []).forEach(function(rs) { if (rs.id === e.serie.id) caches.push(rs); });
+                });
+                caches.forEach(function(rs) {
+                    rs.participants = (rs.participants || []).filter(function(x) { return !(x.id === e.sp.id || sameName(x.name, e.sp.name)); });
+                });
+            }
+            removed++;
+        });
+        if (removed > 0 && global.raceData && typeof global.saveChronoToLocalStorage === 'function') global.saveChronoToLocalStorage();
+        return { removed: removed, skipped: skipped };
+    }
+
+    function closeRemoveParticipantsDialog() {
+        var m = document.getElementById('removeParticipantsDialog');
+        if (m) m.remove();
+    }
+    global.closeRemoveParticipantsDialog = closeRemoveParticipantsDialog;
+
+    // Fenêtre de retrait quand des personnes sont placées dans des séries :
+    // « Retirer aussi des séries » ou « Retirer de la liste seulement ».
+    function showRemoveParticipantsDialog(dayNumber, ids, targets, entries) {
+        closeRemoveParticipantsDialog();
+        var esc = function(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+        var label = targets.length === 1 ? esc(targets[0].name) : 'ces ' + targets.length + ' participants';
+        var swum = entries.filter(function(e) { return hasSwumInSerie(e.serie, e.sp); }).length;
+        var running = entries.filter(function(e) { return isSerieRaceRunning(dayNumber, e.serie.id); }).length;
+        var items = entries.slice(0, 12).map(function(e) {
+            return '<li>' + esc(e.sp.name) + ' — ' + (e.event ? esc(e.event.name) + ', ' : '') + esc(e.serie.name) +
+                (hasSwumInSerie(e.serie, e.sp) ? ' <strong>(résultat saisi)</strong>' : '') + '</li>';
+        }).join('') + (entries.length > 12 ? '<li>… et ' + (entries.length - 12) + ' autre(s)</li>' : '');
+        var idList = ids.map(function(id) { return JSON.stringify(id); }).join(', ');
+
+        var modal = document.createElement('div');
+        modal.id = 'removeParticipantsDialog';
+        modal.innerHTML =
+            '<div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); ' +
+            'display: flex; justify-content: center; align-items: center; z-index: 10000;">' +
+            '<div style="background: white; padding: 24px; border-radius: 10px; width: 92%; max-width: 520px; max-height: 85vh; overflow-y: auto;">' +
+            '<h3 style="margin-top: 0;">🗑️ Retirer ' + label + '</h3>' +
+            '<p>' + (entries.length === 1 ? 'Inscription en série :' : entries.length + ' inscriptions en série :') + '</p>' +
+            '<ul style="margin: 0 0 12px; padding-left: 20px; font-size: 14px;">' + items + '</ul>' +
+            (swum > 0 ? '<p style="color: #d03427; font-size: 13px;">⚠️ Retirer aussi des séries efface ' + (swum === 1 ? 'le résultat déjà saisi' : 'les ' + swum + ' résultats déjà saisis') + '.</p>' : '') +
+            (running > 0 ? '<p style="color: #8b5700; font-size: 13px;">⏱️ ' + running + ' inscription(s) dans une course en cours : elles resteront dans leur série.</p>' : '') +
+            '<div style="display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px;">' +
+            '<button type="button" class="btn btn-secondary" onclick="closeRemoveParticipantsDialog()">Annuler</button>' +
+            '<button type="button" class="btn btn-secondary" onclick="removeParticipantsFromPool(' + dayNumber + ', [' + idList + '], \'list\')">📋 Retirer de la liste seulement</button>' +
+            '<button type="button" class="btn btn-danger" style="background: #d03427; color: white;" onclick="removeParticipantsFromPool(' + dayNumber + ', [' + idList + '], \'series\')">🗑️ Retirer aussi des séries</button>' +
+            '</div></div></div>';
+        document.body.appendChild(modal);
+    }
+
+    /**
+     * Retire des fiches de la liste « Participants disponibles ».
+     * - mode absent : si personne n'est placé en série, une confirmation ; sinon une
+     *   fenêtre propose « Retirer aussi des séries » / « Retirer de la liste seulement »
+     *   (retourne alors null, la suite se fait par ses boutons).
+     * - mode 'list' : liste seulement, séries et résultats inchangés.
+     * - mode 'series' : liste + inscriptions en série (et leurs résultats), sauf dans une
+     *   série dont la course tourne.
+     */
+    function removeParticipantsFromPool(dayNumber, ids, mode) {
         var chronoData = getChronoDataForDay(dayNumber);
         if (!chronoData || !ids || ids.length === 0) return false;
         var wanted = {};
         ids.forEach(function(id) { wanted[String(id)] = true; });
         var targets = chronoData.participants.filter(function(p) { return wanted[String(p.id)]; });
-        if (targets.length === 0) return false;
+        if (targets.length === 0) { closeRemoveParticipantsDialog(); return false; }
+        var remaining = chronoData.participants.filter(function(p) { return !wanted[String(p.id)]; });
+        var entries = findSerieEntriesOfParticipants(chronoData, targets, remaining);
         var label = targets.length === 1 ? targets[0].name : 'ces ' + targets.length + ' participants';
-        if (!confirm('Retirer ' + label + ' de la liste des participants disponibles ?\n\nLes séries et les résultats ne changent pas.')) return false;
-        chronoData.participants = chronoData.participants.filter(function(p) { return !wanted[String(p.id)]; });
+
+        if (!mode) {
+            if (entries.length > 0) {
+                showRemoveParticipantsDialog(dayNumber, ids, targets, entries);
+                return null;
+            }
+            if (!confirm('Retirer ' + label + ' de la liste des participants disponibles ?')) return false;
+            mode = 'list';
+        }
+        closeRemoveParticipantsDialog();
+
+        chronoData.participants = remaining;
+        var res = mode === 'series' ? removeSerieEntries(dayNumber, entries) : { removed: 0, skipped: 0 };
         saveToLocalStorage();
         refreshChronoDisplay(dayNumber);
-        showNotification(targets.length === 1 ? targets[0].name + ' retiré de la liste' : targets.length + ' participants retirés de la liste', 'warning');
+        var msg = targets.length === 1 ? targets[0].name + ' retiré de la liste' : targets.length + ' participants retirés de la liste';
+        if (res.removed > 0) msg += ' et de ' + (res.removed === 1 ? '1 série' : res.removed + ' inscriptions en série');
+        if (res.skipped > 0) msg += ' (' + res.skipped + ' laissé(s) dans une course en cours)';
+        showNotification(msg, 'warning');
         return true;
     }
     global.removeParticipantsFromPool = removeParticipantsFromPool;

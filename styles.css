@@ -3192,3 +3192,12 @@ body.dark-mode .fp-result-forfait { background: #3a2f1a; color: #f0c98a; }
 body.dark-mode .fp-place-1 { background: #3a331a; border-color: #6b5a2a; }
 body.dark-mode .fp-score-input { background: #2a2a3d; color: #e4e4ee; border-color: #44445a; }
 body.dark-mode .fp-match-delete { background: #3a1f22; color: #f5a3a3; border-color: #6b2f33; }
+
+/* « 👥 Participants disponibles » : titre cliquable qui replie la liste (multisport.iife.js) */
+.participants-collapse-btn {
+    background: none; border: none; padding: 2px 4px; margin: -2px -4px;
+    font: inherit; color: inherit; cursor: pointer; border-radius: 4px; text-align: left;
+}
+.participants-collapse-btn:hover { background: rgba(9, 103, 158, 0.08); }
+.participants-collapse-arrow { display: inline-block; width: 1em; color: #09679e; }
+body.dark-mode .participants-collapse-arrow { color: #7cc4ff; }

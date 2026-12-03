@@ -33,6 +33,13 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-03 — Courses : retirer aussi des séries, liste des participants repliable
+
+- **Contexte** : demande utilisateur — supprimer un joueur de « Participants disponibles » ne le retirait pas de ses séries ; la liste prend beaucoup de place.
+- **Fait** : `removeParticipantsFromPool(day, ids, mode)` — sans `mode`, fenêtre `#removeParticipantsDialog` si la personne est en série (`findSerieEntriesOfParticipants` : fiche générée → séries de son épreuve seulement ; autre fiche → même id ou nom), sinon `confirm` ; `'list'` / `'series'` appliquent directement (séries en course ignorées, copies du cache `raceData` retirées). Titre de la liste = bouton ▾/▸ `toggleParticipantsList(day)` (localStorage `chronoParticipantsCollapsed`).
+- **Fichiers/modules touchés** : `src/multisport.iife.js`, `styles.css`, `tests/unit/participantsListInfo.test.js`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅ · TODO.md ❌ · claude.md ❌
+
 ### 2026-12-01 — Matchs : même contrôle des noms et des clubs à l'ajout des joueurs
 
 - **Contexte** : suite de l'entrée précédente, demande utilisateur « fais pareil pour les joueurs en mode Matchs ».
