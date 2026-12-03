@@ -208,6 +208,7 @@
                         <button class="ranking-action-btn primary" onclick="updateGeneralRanking()">🔄 Mettre à jour</button>
                         <button class="ranking-action-btn" onclick="openRankingInNewWindow('general')">📺 Afficher</button>
                         <button class="ranking-action-btn" aria-haspopup="menu" aria-expanded="false" onclick="toggleGeneralExportMenu(this)">📤 Exporter ▾</button>
+                        <button class="ranking-action-btn" aria-haspopup="menu" aria-expanded="false" onclick="toggleListsMenu(this)" title="Fiche individuelle, meilleures performances">📋 Listes ▾</button>
                         <button class="ranking-action-btn" onclick="showNameCheckModal()" title="Détecte les fautes de frappe dans les noms des joueurs et propose de les fusionner">🔍 Vérifier les noms</button>
                     </div>
                     </div><!-- Fin general-hub-content -->
@@ -242,6 +243,7 @@
                             <button class="ranking-action-btn primary" onclick="updateMultisportRanking()">🔄 Mettre à jour</button>
                             <button class="ranking-action-btn" onclick="openMultisportRankingInNewWindow()">📺 Afficher</button>
                             <button class="ranking-action-btn" onclick="exportMultisportRanking()">📊 Exporter JSON</button>
+                            <button class="ranking-action-btn" aria-haspopup="menu" aria-expanded="false" onclick="toggleListsMenu(this)" title="Fiche individuelle, meilleures performances">📋 Listes ▾</button>
                         </div>
                     </div>
                     
@@ -614,6 +616,7 @@
 
         <!-- 5. Chrono (indépendant du championship) -->
         <script src="src/chrono.iife.js"></script>
+        <script src="src/lists.iife.js"></script>
 
         <!-- 6. Recherche dans la page (barre 🔍) -->
         <script src="src/search.iife.js"></script>

@@ -16,7 +16,7 @@ const SRC_DIR = path.join(__dirname, '..', '..', 'src');
 const DEFAULT_ORDER = [
     'config', 'utils', 'notifications', 'state', 'clubs', 'multisport',
     'players', 'ui', 'scoring', 'matches', 'pools', 'ranking',
-    'export-json', 'export-print', 'chrono', 'search', 'darkmode', 'mobile', 'a11y',
+    'export-json', 'export-print', 'chrono', 'lists', 'search', 'darkmode', 'mobile', 'a11y',
 ];
 
 /**
