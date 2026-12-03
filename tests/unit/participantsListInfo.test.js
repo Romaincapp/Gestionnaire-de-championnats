@@ -165,24 +165,83 @@ describe('tableau des participants (façon « data table »)', () => {
         expect(cell.querySelector('#edit-pname-1-' + p.id).value).toBe('Bob Durand');
     });
 
-    test('retirer de la liste : une confirmation, les séries ne changent pas', () => {
+    const inSeries = (name) => cd().events.flatMap(e => e.series).filter(s => s.participants.some(p => p.name === name)).length;
+
+    test('retirer une personne placée : fenêtre de choix ; « liste seulement » garde les séries', () => {
         window.confirm = jest.fn(() => true);
         const placed = cd().participants.find(x => x.name === 'Bob Durand');
         const seriesBefore = JSON.stringify(cd().events.map(e => e.series));
         checkRow(placed);
         checkRow(cd().participants.find(x => x.name === 'Ligne sans info'));
-        window.removeSelectedParticipants(1);
-        expect(window.confirm).toHaveBeenCalledTimes(1);
-        expect(window.confirm.mock.calls[0][0]).toMatch(/ces 2 participants/);
+        expect(window.removeSelectedParticipants(1)).toBeUndefined();
+        expect(window.confirm).not.toHaveBeenCalled();
+        const dialog = document.getElementById('removeParticipantsDialog');
+        expect(dialog.textContent).toMatch(/ces 2 participants/);
+        expect(dialog.textContent).toMatch(/Bob Durand — 50m libre, Série 1/);
+        [...dialog.querySelectorAll('button')].find(b => /liste seulement/.test(b.textContent)).click();
+        expect(document.getElementById('removeParticipantsDialog')).toBeNull();
         expect(cd().participants.map(x => x.name)).not.toContain('Bob Durand');
         expect(cd().participants.map(x => x.name)).not.toContain('Ligne sans info');
         expect(JSON.stringify(cd().events.map(e => e.series))).toBe(seriesBefore);
     });
 
-    test('retrait annulé : rien ne change', () => {
+    test('« Retirer aussi des séries » : la personne et son résultat quittent sa série', () => {
+        const bob = cd().participants.find(x => x.name === 'Bob Durand');
+        const serie = cd().events[0].series.find(s => s.participants.some(p => p.name === 'Bob Durand'));
+        serie.results = [{ name: 'Bob Durand', time: 30000 }];
+        expect(window.removeParticipantsFromPool(1, [bob.id])).toBeNull();
+        expect(document.getElementById('removeParticipantsDialog').textContent).toMatch(/résultat déjà saisi/);
+        [...document.querySelectorAll('#removeParticipantsDialog button')].find(b => /aussi des séries/.test(b.textContent)).click();
+        expect(cd().participants.map(x => x.name)).not.toContain('Bob Durand');
+        expect(inSeries('Bob Durand')).toBe(0);
+        expect(serie.results).toHaveLength(0);
+    });
+
+    test('nageur dans 2 épreuves : retirer une seule fiche ne touche que la série de son épreuve', () => {
+        const [libre] = cd().participants.filter(p => p.name === 'Anne Martin');
+        expect(inSeries('Anne Martin')).toBe(2);
+        expect(window.removeParticipantsFromPool(1, [libre.id], 'series')).toBe(true);
+        expect(inSeries('Anne Martin')).toBe(1);
+        expect(cd().events[1].series[0].participants.map(p => p.name)).toContain('Anne Martin');
+        expect(cd().participants.filter(p => p.name === 'Anne Martin')).toHaveLength(1);
+    });
+
+    test('personne non placée : simple confirmation ; annulée, rien ne change', () => {
+        const lone = cd().participants.find(x => x.name === 'Ligne sans info');
         window.confirm = jest.fn(() => false);
-        expect(window.removeParticipantsFromPool(1, [cd().participants[0].id])).toBe(false);
+        expect(window.removeParticipantsFromPool(1, [lone.id])).toBe(false);
+        expect(window.confirm).toHaveBeenCalledTimes(1);
         expect(cd().participants).toHaveLength(5);
+        window.confirm = jest.fn(() => true);
+        expect(window.removeParticipantsFromPool(1, [lone.id])).toBe(true);
+        expect(cd().participants).toHaveLength(4);
+    });
+
+    test('fenêtre annulée : rien ne change', () => {
+        const bob = cd().participants.find(x => x.name === 'Bob Durand');
+        window.removeParticipantsFromPool(1, [bob.id]);
+        [...document.querySelectorAll('#removeParticipantsDialog button')].find(b => b.textContent === 'Annuler').click();
+        expect(document.getElementById('removeParticipantsDialog')).toBeNull();
+        expect(cd().participants).toHaveLength(5);
+        expect(inSeries('Bob Durand')).toBe(1);
+    });
+});
+
+describe('repli de « Participants disponibles »', () => {
+    test('la flèche replie la liste, sur place, et le choix reste après un rafraîchissement', () => {
+        const btn = () => document.getElementById('participants-toggle-1');
+        const body = () => document.getElementById('participants-body-1');
+        expect(body().hidden).toBe(false);
+        expect(btn().getAttribute('aria-expanded')).toBe('true');
+        btn().click();
+        expect(body().hidden).toBe(true);
+        expect(btn().getAttribute('aria-expanded')).toBe('false');
+        expect(btn().textContent).toMatch(/^▸ 👥 Participants disponibles \(5\)/);
+        window.refreshChronoDisplay(1);
+        expect(body().hidden).toBe(true);
+        btn().click();
+        expect(body().hidden).toBe(false);
+        expect(body().querySelector('.participant-table-wrap')).not.toBeNull();
     });
 });
 
