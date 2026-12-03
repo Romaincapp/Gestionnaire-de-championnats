@@ -4801,6 +4801,7 @@
         
         // Créer le modal d'édition
         if (document.getElementById('editEventModal-' + dayNumber)) return;
+        var dist = getEventDistanceInfo(chronoData, event);
         
         var modal = document.createElement('div');
         modal.id = 'editEventModal-' + dayNumber;
@@ -4812,7 +4813,15 @@
             '<h3>✏️ Modifier l\'épreuve</h3>' +
             '<div style="margin: 15px 0;">' +
             '<label>Nom :</label>' +
-            '<input type="text" id="editEventName-' + dayNumber + '-' + eventId + '" value="' + event.name.replace(/"/g, '&quot;') + '" style="width: 100%; padding: 10px; margin-top: 5px; border-radius: 6px; border: 1px solid #ddd;">' +
+            '<input type="text" id="editEventName-' + dayNumber + '-' + eventId + '" value="' + event.name.replace(/"/g, '&quot;') + '" oninput="this.dataset.touched = \'1\'" style="width: 100%; padding: 10px; margin-top: 5px; border-radius: 6px; border: 1px solid #ddd;">' +
+            '</div>' +
+            '<div style="margin: 15px 0;">' +
+            '<label for="editEventDistance-' + dayNumber + '-' + eventId + '">Distance (m) :</label>' +
+            '<input type="number" min="1" step="1" id="editEventDistance-' + dayNumber + '-' + eventId + '" value="' + (dist.value || '') + '"' +
+            (dist.mixed ? ' placeholder="Plusieurs : ' + dist.values.join(', ') + ' m (laisser vide = inchangé)"' : '') +
+            ' data-old="' + (dist.value || '') + '" oninput="onEditEventDistanceInput(' + dayNumber + ', ' + eventId + ')" style="width: 100%; padding: 10px; margin-top: 5px; border-radius: 6px; border: 1px solid #ddd; box-sizing: border-box;">' +
+            '<span style="display: block; font-size: 12px; color: #586566; margin-top: 4px;">Appliquée à ' + (dist.count === 1 ? 'la série' : dist.count > 1 ? 'ses ' + dist.count + ' séries' : 'ses futures séries') +
+            (dist.count ? ' ; les distances déjà parcourues sont recalculées' : '') + '.</span>' +
             '</div>' +
             '<div style="margin: 15px 0;">' +
             '<label>Date :</label>' +
@@ -4850,6 +4859,21 @@
             return;
         }
         
+        // Distance : appliquée à toutes les séries de l'épreuve (vide = inchangée)
+        var distanceInput = document.getElementById('editEventDistance-' + dayNumber + '-' + eventId);
+        var distanceText = distanceInput ? distanceInput.value.trim() : '';
+        var newDistance = distanceText === '' ? null : Number(distanceText);
+        if (newDistance !== null && !(newDistance > 0 && Math.floor(newDistance) === newDistance)) {
+            showNotification('Distance invalide : un nombre entier de mètres', 'warning');
+            return;
+        }
+        var distanceChanged = 0;
+        if (newDistance !== null) {
+            var applied = setEventDistance(dayNumber, chronoData, event, newDistance);
+            if (applied === false) return;
+            distanceChanged = applied;
+        }
+
         event.name = nameInput.value.trim();
         event.date = dateInput ? dateInput.value : null;
         var funInput = document.getElementById('editEventFun-' + dayNumber + '-' + eventId);
@@ -4861,8 +4885,84 @@
         saveToLocalStorage();
         closeEditEventModal(dayNumber);
         refreshChronoDisplay(dayNumber);
-        showNotification('Épreuve mise à jour !', 'success');
+        showNotification(distanceChanged ? 'Épreuve mise à jour : ' + newDistance + ' m sur ' + distanceChanged + ' série' + (distanceChanged > 1 ? 's' : '') : 'Épreuve mise à jour !', 'success');
     }
+
+    // Distance actuelle d'une épreuve : celle de ses séries (mixed si elles diffèrent),
+    // sinon celle de l'épreuve ou lue dans son nom (« 100m Brasse »)
+    function getEventDistanceInfo(chronoData, event) {
+        var series = getEventSeries(chronoData, event);
+        var seen = {};
+        series.forEach(function(s) { if (s.distance > 0) seen[s.distance] = true; });
+        var values = Object.keys(seen).map(Number).sort(function(a, b) { return a - b; });
+        if (values.length > 1) return { value: null, mixed: true, values: values, count: series.length };
+        var info = typeof global.deriveSwimmingEventInfo === 'function' ? global.deriveSwimmingEventInfo(event) : null;
+        var value = values[0] || event.distance || (info && info.distance) || null;
+        return { value: value, mixed: false, values: values, count: series.length };
+    }
+    global.getEventDistanceInfo = getEventDistanceInfo;
+
+    /**
+     * Change la distance d'une épreuve : event.distance et chaque série (créées ou
+     * générées), copies en cache de course comprises. Les distances déjà parcourues
+     * (participants, résultats) sont mises à l'échelle (n tours × ancienne distance →
+     * n × nouvelle). Refusé si une course de l'épreuve tourne. Retourne le nombre de
+     * séries changées, ou false.
+     */
+    function setEventDistance(dayNumber, chronoData, event, distance) {
+        var series = getEventSeries(chronoData, event);
+        if (series.some(function(s) { return isSerieRaceRunning(dayNumber, s.id); })) {
+            showNotification('Une course de cette épreuve est en cours : arrêtez-la avant de changer la distance', 'warning');
+            return false;
+        }
+        function scale(serie) {
+            var old = serie.distance;
+            if (old === distance) return false;
+            var ratio = old > 0 ? distance / old : 0;
+            (serie.participants || []).forEach(function(p) {
+                if (p && p.totalDistance > 0 && ratio) p.totalDistance = Math.round(p.totalDistance * ratio);
+            });
+            (serie.results || []).forEach(function(r) {
+                if (r && r.totalDistance > 0 && ratio) r.totalDistance = Math.round(r.totalDistance * ratio);
+            });
+            serie.distance = distance;
+            return true;
+        }
+        var changed = 0;
+        series.forEach(function(s) { if (scale(s)) changed++; });
+        event.distance = distance;
+        // Cache du moteur de course (séries déjà ouvertes)
+        var rd = global.raceData;
+        if (rd) {
+            var ids = {};
+            series.forEach(function(s) { ids[s.id] = true; });
+            var day = Number(dayNumber);
+            (rd.series || []).forEach(function(rs) { if (ids[rs.id] && Number(rs.dayNumber) === day) scale(rs); });
+            (rd.events || []).forEach(function(ev) {
+                if (Number(ev.dayNumber) === day) (ev.series || []).forEach(function(rs) { if (ids[rs.id]) scale(rs); });
+            });
+            if (rd.currentSerie && ids[rd.currentSerie.id] && Number(rd.currentSerie.dayNumber) === day) scale(rd.currentSerie);
+            if (typeof global.saveChronoToLocalStorage === 'function') global.saveChronoToLocalStorage();
+        }
+        return changed;
+    }
+    global.setEventDistance = setEventDistance;
+
+    // Nouvelle distance tapée : le nom « 50m Brasse » suit (« 100m Brasse ») tant que
+    // le nom n'a pas été modifié à la main
+    function onEditEventDistanceInput(dayNumber, eventId) {
+        var dInput = document.getElementById('editEventDistance-' + dayNumber + '-' + eventId);
+        var nInput = document.getElementById('editEventName-' + dayNumber + '-' + eventId);
+        if (!dInput || !nInput || nInput.dataset.touched) return;
+        var old = dInput.getAttribute('data-old');
+        var current = nInput.dataset.base || nInput.value;
+        nInput.dataset.base = current;
+        var value = dInput.value.trim();
+        if (!old || !/^\d+$/.test(value)) { nInput.value = current; return; }
+        var re = new RegExp('(^|[^\\d])' + old + '(\\s?m(?![a-z]))', 'i');
+        nInput.value = re.test(current) ? current.replace(re, '$1' + value + '$2') : current;
+    }
+    global.onEditEventDistanceInput = onEditEventDistanceInput;
 
     function deleteEventForDay(dayNumber, eventId) {
         var chronoData = getChronoDataForDay(dayNumber);

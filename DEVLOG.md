@@ -33,6 +33,17 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-03 — Distance modifiable dans le ✏️ d'une épreuve
+- `src/multisport.iife.js` : champ « Distance (m) » dans `editEventForDay`, `getEventDistanceInfo`, `setEventDistance` (toutes les séries, `totalDistance` mis à l'échelle, cache `raceData`, refus pendant une course), `onEditEventDistanceInput` (le nom suit).
+- Tests : `tests/unit/editEventDistance.test.js` (5).
+
+### 2026-12-03 — Listes : export CSV / Excel
+
+- **Contexte** : demande utilisateur — exporter en Excel les fiches et listes du menu « 📋 Listes ▾ ».
+- **Fait** : `downloadListCSV(kind, noms)`, `buildPerformancesCSV(all)`, `buildPersonSheetsCSV(noms)`, `listsToCSV` dans `src/lists.iife.js` ; CSV pour Excel français (BOM, `;`, virgule décimale, CRLF), formules neutralisées, scores et rangs écrits pour ne pas être convertis en dates. 3 entrées de menu + bouton dans chaque document (via `window.opener`). Vérifié dans Chromium (téléchargement depuis le menu et depuis la fenêtre du document).
+- **Fichiers/modules touchés** : `src/lists.iife.js`, `tests/unit/lists.test.js`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅ · TODO.md ❌ · claude.md ❌
+
 ### 2026-12-03 — Classement : « 📋 Listes ▾ » (fiche individuelle, meilleures performances)
 
 - **Contexte** : demande utilisateur — extraire des listes depuis le classement général : fiche individuelle et meilleures performances par épreuve, Matchs et Courses.

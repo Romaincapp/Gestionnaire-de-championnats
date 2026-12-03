@@ -137,6 +137,62 @@ describe('liste par épreuve (toutes les performances)', () => {
     });
 });
 
+describe('export CSV (Excel)', () => {
+    const parse = (csv) => csv.replace(/^﻿/, '').trim().split('\r\n').map(l => l.split(';'));
+
+    test('format Excel français : BOM, point-virgule, virgule décimale, fins de ligne Windows', () => {
+        const csv = buildPerformancesCSV(false);
+        expect(csv.startsWith('﻿')).toBe(true);
+        expect(csv).toContain('\r\n');
+        const rows = parse(csv);
+        expect(rows[0].slice(0, 7)).toEqual(['Type', 'Épreuve / division', 'Rang', 'Nom', 'Club', 'Temps', 'Temps (s)']);
+        const bob = rows.find(r => r[3] === 'Bob Durand');
+        expect(bob.slice(0, 7)).toEqual(['Course', '50m libre', '1', 'Bob Durand', '', '30,00s', '30']);
+        expect(rows.find(r => r[0] === 'Matchs' && r[3] === 'Ana Diaz')).toBeTruthy();
+    });
+
+    test('liste par épreuve : toutes les performances, record perso et absents', () => {
+        const rows = parse(buildPerformancesCSV(true));
+        expect(rows[0][rows[0].length - 1]).toBe('Record perso');
+        expect(rows.filter(r => r[0] === 'Course' && /^L[ée]a Martin$/.test(r[3]))).toHaveLength(2);
+        expect(rows.find(r => r[3] === 'Zoé Petit')[16]).toBe('Absent (DNS)');
+        expect(rows.find(r => r[3] === 'Léa Martin' && r[0] === 'Course')[17]).toBe('oui');
+    });
+
+    test('fiches : une ligne par match ou par course ; une seule personne possible', () => {
+        const rows = parse(buildPersonSheetsCSV(['Léa Martin']));
+        expect(rows.slice(1).map(r => [r[2], r[3], r[6] || r[4], r[8]])).toEqual([
+            ['Match', 'J1', 'Tom Roux', 'V'],
+            ['Match', 'J1', 'Ana Diaz', 'D'],
+            ['Course', 'J2', '50m libre', 'Terminé'],
+            ['Course', 'J3', '50M Libre', 'Terminé'],
+        ]);
+        expect(rows[1][1]).toBe('CN Namur');
+        expect(rows[1].slice(7, 13)).toEqual(['11–5', 'V', '', '', '2', '3']); // tiret long : pas une date dans Excel
+    });
+
+    test('texte avec point-virgule ou guillemets entre guillemets ; formule neutralisée', () => {
+        const csv = listsToCSV(['a', 'b'], [['x;y', 'dit "oui"'], ['=SOMME(A1)', -3]]);
+        expect(csv).toContain('"x;y";"dit ""oui"""');
+        expect(csv).toContain("'=SOMME(A1);-3");
+    });
+
+    test('téléchargement : nom de fichier lisible, bouton dans les documents', () => {
+        URL.createObjectURL = jest.fn(() => 'blob:x');
+        URL.revokeObjectURL = jest.fn();
+        const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        const name = downloadListCSV('sheets', ['Léa Martin']);
+        expect(name).toMatch(/-fiche-lea-martin-\d{4}-\d{2}-\d{2}\.csv$/);
+        expect(click).toHaveBeenCalled();
+        click.mockRestore();
+        const write = jest.fn();
+        window.open = jest.fn(() => ({ document: { write, close() {} }, focus() {} }));
+        openAllPerformances();
+        expect(write.mock.calls[0][0]).toMatch(/downloadListCSV\.apply\(null, \[&quot;all&quot;\]\)/);
+        expect(write.mock.calls[0][0]).toMatch(/📊 Excel \(CSV\)/);
+    });
+});
+
 describe('meilleures performances', () => {
     test('Courses : même épreuve sur plusieurs journées, meilleur temps de chacun', () => {
         const { races } = calculateBestPerformances();
@@ -172,6 +228,7 @@ test('menu « 📋 Listes ▾ » : fiche individuelle et meilleures performances
     document.body.innerHTML = '<button id="b">📋 Listes ▾</button>';
     toggleListsMenu(document.getElementById('b'));
     expect([...document.querySelectorAll('#listsMenu [role="menuitem"] .am-label')].map(e => e.textContent))
-        .toEqual(['Fiche individuelle', 'Meilleures performances', 'Liste par épreuve']);
+        .toEqual(['Fiche individuelle', 'Meilleures performances', 'Liste par épreuve',
+            'Excel : toutes les fiches', 'Excel : meilleures performances', 'Excel : liste par épreuve']);
     closeActionMenu(false);
 });

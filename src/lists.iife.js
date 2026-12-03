@@ -558,7 +558,9 @@
             }`;
     }
 
-    function buildListDocument(subtitle, bodyHTML) {
+    // csvArgs : arguments de downloadListCSV (ex. ['all'] ou ['sheets', ['Léa']]) → bouton
+    // « 📊 Excel (CSV) » dans la barre du document (appelle l'application, window.opener)
+    function buildListDocument(subtitle, bodyHTML, csvArgs) {
         var title = typeof global.rankingDocTitle === 'function' ? global.rankingDocTitle() : 'Championnat';
         var header = typeof global.rankingDocHeaderHTML === 'function' ? global.rankingDocHeaderHTML(subtitle)
             : '<h1>' + esc(title) + '</h1><p>' + esc(subtitle) + '</p>';
@@ -567,7 +569,10 @@
             (typeof global.rankingDocHeaderCSS === 'function' ? global.rankingDocHeaderCSS() : '') +
             (typeof global.rankingPrintCSS === 'function' ? global.rankingPrintCSS() : '') +
             '</style></head><body><div class="content">' +
-            '<div class="doc-toolbar"><button type="button" onclick="window.print()">🖨️ Imprimer / PDF</button></div>' +
+            '<div class="doc-toolbar">' +
+            (csvArgs ? '<button type="button" onclick="if (window.opener && !window.opener.closed && window.opener.downloadListCSV) { window.opener.downloadListCSV.apply(null, ' +
+                esc(JSON.stringify(csvArgs)) + '); } else { alert(\'Fenêtre de l\\\'application fermée : exportez depuis le menu 📋 Listes.\'); }" title="Fichier à ouvrir dans Excel, LibreOffice ou Google Sheets">📊 Excel (CSV)</button>' : '') +
+            '<button type="button" onclick="window.print()">🖨️ Imprimer / PDF</button></div>' +
             header + bodyHTML + '</div></body></html>';
     }
     global.buildListDocument = buildListDocument;
@@ -590,7 +595,7 @@
             alert('Aucune performance à lister : saisissez des temps de course ou des scores de matchs.');
             return false;
         }
-        return openDocument(buildListDocument('Meilleures performances — toutes journées', body));
+        return openDocument(buildListDocument('Meilleures performances — toutes journées', body, ['best']));
     }
     global.openBestPerformances = openBestPerformances;
 
@@ -600,7 +605,7 @@
             alert('Aucune performance à lister : saisissez des temps de course ou des scores de matchs.');
             return false;
         }
-        return openDocument(buildListDocument('Toutes les performances par épreuve — toutes journées', body));
+        return openDocument(buildListDocument('Toutes les performances par épreuve — toutes journées', body, ['all']));
     }
     global.openAllPerformances = openAllPerformances;
 
@@ -611,7 +616,7 @@
             return false;
         }
         var subtitle = names && names.length === 1 ? 'Fiche individuelle' : 'Fiches individuelles';
-        return openDocument(buildListDocument(subtitle, body));
+        return openDocument(buildListDocument(subtitle, body, ['sheets', names && names.length ? names : []]));
     }
     global.openPersonSheets = openPersonSheets;
 
@@ -666,12 +671,137 @@
     }
     global.openSelectedPersonSheet = openSelectedPersonSheet;
 
+    // ---------------------------------------------------------------
+    // EXPORT CSV (Excel)
+    // ---------------------------------------------------------------
+    // Point-virgule, virgule décimale, BOM UTF-8 et fins de ligne Windows : le fichier
+    // s'ouvre directement dans Excel en français (accents compris), LibreOffice, Sheets.
+
+    function csvCell(v) {
+        if (v === null || v === undefined) return '';
+        if (typeof v === 'number') return isFinite(v) ? String(v).replace('.', ',') : '';
+        var t = String(v);
+        // Texte pris pour une formule par le tableur (=, +, -, @) : neutralisé
+        if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+        return /[";\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+    }
+
+    function toCSV(header, rows) {
+        return '﻿' + [header].concat(rows).map(function(r) { return r.map(csvCell).join(';'); }).join('\r\n') + '\r\n';
+    }
+    global.listsToCSV = toCSV;
+
+    function seconds(ms) { return Math.round(ms / 10) / 100; }
+
+    /** CSV des performances (all = toutes, sinon la meilleure de chacun) : une ligne par performance. */
+    function buildPerformancesCSV(all) {
+        var data = calculateBestPerformances(all);
+        var header = ['Type', 'Épreuve / division', 'Rang', 'Nom', 'Club', 'Temps', 'Temps (s)', 'Distance (m)', 'Score', 'Points', 'V', 'N', 'D', 'Diff', 'Journée', 'Série', 'Statut'];
+        if (all) header.push('Record perso');
+        var rows = [];
+        function row(cells, pb) { if (all) cells.push(pb ? 'oui' : ''); rows.push(cells); }
+        data.races.forEach(function(g) {
+            g.entries.forEach(function(e) {
+                row(['Course', g.eventName, e.rank, e.name, e.club || '', formatTime(e.time), seconds(e.time), e.distance || null, null, null, null, null, null, null, 'J' + e.dayNumber, e.serieName || '', 'Terminé'], e.personalBest);
+            });
+            g.outOfRace.forEach(function(o) {
+                row(['Course', g.eventName, null, o.name, o.club || '', '', null, null, null, null, null, null, null, null, 'J' + o.dayNumber, o.serieName || '', o.status === 'disq' ? 'Disqualifié' : 'Absent (DNS)'], false);
+            });
+        });
+        data.divisions.forEach(function(d) {
+            d.scores.forEach(function(e) {
+                row(['Score', 'Division ' + d.division, e.rank, e.name, '', '', null, null, e.score, null, null, null, null, null, 'J' + e.dayNumber, '', ''], e.personalBest);
+            });
+            d.days.forEach(function(e) {
+                row(['Matchs', 'Division ' + d.division, e.rank, e.name, '', '', null, null, null, e.points, e.wins, e.draws, e.losses, e.diff, 'J' + e.dayNumber, '', ''], e.personalBest);
+            });
+        });
+        return rows.length ? toCSV(header, rows) : '';
+    }
+    global.buildPerformancesCSV = buildPerformancesCSV;
+
+    /** CSV des fiches : une ligne par match ou par course (names vide = tout le monde). */
+    function buildPersonSheetsCSV(names) {
+        var people = collectPersonRecords();
+        var keys = names && names.length
+            ? names.map(personKey).filter(function(k) { return people[k]; })
+            : Object.keys(people).sort(function(a, b) { return people[a].name.localeCompare(people[b].name, 'fr'); });
+        // Score « 11–6 » (tiret long) et classement « 11e sur 27 » : « 11-6 » ou « 7 / 27 »
+        // seraient pris pour des dates par Excel
+        var header = ['Nom', 'Club', 'Type', 'Journée', 'Division / épreuve', 'Phase / série', 'Adversaire', 'Score', 'Résultat', 'Temps', 'Temps (s)', 'Rang (jour / épreuve)', 'Sur', 'Classement général'];
+        var xlScore = function(t) { return String(t || '').replace(/(\d)-(\d)/g, '$1–$2'); };
+        var rows = [];
+        keys.forEach(function(k) {
+            var rec = people[k];
+            var club = rec.clubs.join(', ');
+            rec.matchDays.forEach(function(d) {
+                var general = (rec.general || []).find(function(g) { return g.division === d.division; });
+                var gen = general ? ordinal(general.rank) + ' sur ' + general.total : '';
+                var rank = d.rank ? d.rank.rank : null, total = d.rank ? d.rank.total : null;
+                if (d.single) {
+                    rows.push([rec.name, club, 'Score', 'J' + d.dayNumber, 'Division ' + d.division, '', '', d.score, '', '', null, rank, total, gen]);
+                    return;
+                }
+                if (!d.matches.length) {
+                    rows.push([rec.name, club, 'Match', 'J' + d.dayNumber, 'Division ' + d.division, '', '', '', 'Aucun match', '', null, rank, total, gen]);
+                }
+                d.matches.forEach(function(m) {
+                    rows.push([rec.name, club, 'Match', 'J' + d.dayNumber, 'Division ' + d.division, m.phase, m.opponent, xlScore(m.score), m.result, '', null, rank, total, gen]);
+                });
+            });
+            rec.races.forEach(function(r) {
+                var done = r.status === 'finished';
+                var result = done ? 'Terminé' : r.status === 'dns' ? 'Absent (DNS)' : r.status === 'disq' ? 'Disqualifié' : 'À nager';
+                rows.push([rec.name, club, 'Course', 'J' + r.dayNumber, r.eventName, r.serieName, '', '', result, done ? formatTime(r.time) : '', done ? seconds(r.time) : null, done ? r.rank : null, done ? r.total : null, '']);
+            });
+        });
+        return rows.length ? toCSV(header, rows) : '';
+    }
+    global.buildPersonSheetsCSV = buildPersonSheetsCSV;
+
+    function fileSlug(text) {
+        return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+            .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 60);
+    }
+
+    /**
+     * Télécharge une liste en CSV : kind = 'best' | 'all' | 'sheets' (names : une ou
+     * plusieurs personnes, vide = tout le monde). Appelée par le menu et par le bouton
+     * « 📊 Excel (CSV) » des documents. Retourne le nom du fichier, ou false.
+     */
+    function downloadListCSV(kind, names) {
+        var csv = kind === 'sheets' ? buildPersonSheetsCSV(names) : buildPerformancesCSV(kind === 'all');
+        if (!csv) {
+            alert(kind === 'sheets' ? 'Aucun joueur ni participant pour l\'instant.' : 'Aucune performance à exporter : saisissez des temps de course ou des scores de matchs.');
+            return false;
+        }
+        var title = typeof global.rankingDocTitle === 'function' ? global.rankingDocTitle() : 'championnat';
+        var what = kind === 'best' ? 'meilleures-performances' : kind === 'all' ? 'liste-par-epreuve'
+            : (names && names.length === 1 ? 'fiche-' + fileSlug(names[0]) : 'fiches-individuelles');
+        var fileName = [fileSlug(title), what, new Date().toISOString().slice(0, 10)].filter(Boolean).join('-') + '.csv';
+        var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+        if (typeof global.showNotification === 'function') global.showNotification('📊 ' + fileName + ' téléchargé', 'success');
+        return fileName;
+    }
+    global.downloadListCSV = downloadListCSV;
+
     // Menu « 📋 Listes ▾ » des onglets de classement
     function toggleListsMenu(button) {
         global.toggleActionMenu('listsMenu', button, 'Listes', [
             { icon: '🪪', label: 'Fiche individuelle', hint: 'Parcours d\'une personne : matchs et courses', onclick: 'showPersonSheetModal()' },
             { icon: '🥇', label: 'Meilleures performances', hint: 'La meilleure de chacun, par épreuve et par division', onclick: 'openBestPerformances()' },
-            { icon: '📜', label: 'Liste par épreuve', hint: 'Toutes les performances, toutes journées', onclick: 'openAllPerformances()' }
+            { icon: '📜', label: 'Liste par épreuve', hint: 'Toutes les performances, toutes journées', onclick: 'openAllPerformances()' },
+            { icon: '📊', label: 'Excel : toutes les fiches', hint: 'CSV, une ligne par match ou par course', onclick: "downloadListCSV('sheets', [])" },
+            { icon: '📊', label: 'Excel : meilleures performances', hint: 'CSV, la meilleure de chacun', onclick: "downloadListCSV('best')" },
+            { icon: '📊', label: 'Excel : liste par épreuve', hint: 'CSV, toutes les performances', onclick: "downloadListCSV('all')" }
         ], 'lists');
     }
     global.toggleListsMenu = toggleListsMenu;
