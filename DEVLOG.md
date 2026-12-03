@@ -33,6 +33,13 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-03 — Courses : nombre réel de personnes dans « Participants disponibles »
+
+- **Contexte** : demande utilisateur — une personne inscrite à plusieurs épreuves gonflait le total affiché.
+- **Fait** : `countDistinctParticipants(fiches)` (clé nom + club sans casse ni accents ; fiche non générée lue par `parseSwimmingEntry` pour ignorer épreuve/temps) et `participantsCountLabel(fiches)` → « N » ou « N inscriptions · M personnes » dans le titre de la liste.
+- **Fichiers/modules touchés** : `src/multisport.iife.js`, `tests/unit/participantsListInfo.test.js`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅ · TODO.md ❌ · claude.md ❌
+
 ### 2026-12-03 — Courses : retirer aussi des séries, liste des participants repliable
 
 - **Contexte** : demande utilisateur — supprimer un joueur de « Participants disponibles » ne le retirait pas de ses séries ; la liste prend beaucoup de place.

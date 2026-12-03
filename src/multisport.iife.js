@@ -508,7 +508,7 @@
         html += '<h4 style="margin: 0; color: #2c3e50; font-size: 14px;"><button type="button" class="participants-collapse-btn" id="participants-toggle-' + dayNumber + '" ' +
             'aria-expanded="' + (collapsed ? 'false' : 'true') + '" aria-controls="participants-body-' + dayNumber + '" ' +
             'title="' + (collapsed ? 'Déplier la liste' : 'Replier la liste') + '" onclick="toggleParticipantsList(' + dayNumber + ')">' +
-            '<span class="participants-collapse-arrow" aria-hidden="true">' + (collapsed ? '▸' : '▾') + '</span> 👥 Participants disponibles (' + participants.length + ')</button></h4>';
+            '<span class="participants-collapse-arrow" aria-hidden="true">' + (collapsed ? '▸' : '▾') + '</span> 👥 Participants disponibles (' + participantsCountLabel(participants) + ')</button></h4>';
         html += '</div>';
         html += '<div id="participants-body-' + dayNumber + '"' + (collapsed ? ' hidden' : '') + '>';
         
@@ -603,6 +603,45 @@
         html += '</div>';
         return html;
     }
+
+    // Personne derrière une fiche : nom + club, sans casse ni accents (comme les dossards
+    // des séries automatiques). Une fiche pas encore générée « Nom Prénom 50m brasse 45.20 »
+    // compte pour « Nom Prénom ».
+    function participantPersonKey(p) {
+        var norm = function(v) {
+            return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+        };
+        var name = p && p.name;
+        if (p && !p.swimImport && typeof global.parseSwimmingEntry === 'function') {
+            var parsed = null;
+            try { parsed = global.parseSwimmingEntry(name); } catch (e) { parsed = null; }
+            if (parsed && parsed.swimmerName) name = parsed.swimmerName;
+        }
+        var n = norm(name);
+        return n ? n + '|' + norm(p.club) : '';
+    }
+
+    // Nombre de personnes différentes parmi des fiches (une personne inscrite à
+    // plusieurs épreuves a une fiche par épreuve)
+    function countDistinctParticipants(participants) {
+        var seen = {}, count = 0;
+        (participants || []).forEach(function(p) {
+            var key = participantPersonKey(p);
+            if (!key) { count++; return; }
+            if (!seen[key]) { seen[key] = true; count++; }
+        });
+        return count;
+    }
+    global.countDistinctParticipants = countDistinctParticipants;
+
+    // « 12 » ou, quand des personnes ont plusieurs fiches, « 150 inscriptions · 92 personnes »
+    function participantsCountLabel(participants) {
+        var total = (participants || []).length;
+        var people = countDistinctParticipants(participants);
+        if (people === total) return String(total);
+        return total + ' inscriptions · ' + people + (people > 1 ? ' personnes' : ' personne');
+    }
+    global.participantsCountLabel = participantsCountLabel;
 
     var PARTICIPANTS_COLLAPSED_KEY = 'chronoParticipantsCollapsed';
     function isParticipantsListCollapsed() {

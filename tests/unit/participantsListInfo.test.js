@@ -227,6 +227,26 @@ describe('tableau des participants (façon « data table »)', () => {
     });
 });
 
+describe('nombre réel de participants', () => {
+    test('une personne inscrite à 2 épreuves compte une fois : « 5 inscriptions · 4 personnes »', () => {
+        expect(document.getElementById('participants-toggle-1').textContent)
+            .toMatch(/Participants disponibles \(5 inscriptions · 4 personnes\)/);
+    });
+
+    test('nom + club, sans casse ni accents ; même nom dans un autre club = autre personne', () => {
+        const count = window.countDistinctParticipants;
+        expect(count([{ name: 'Léa Martin', club: 'CN Namur' }, { name: 'lea  martin', club: 'cn namur' }])).toBe(1);
+        expect(count([{ name: 'Léa Martin', club: 'CN Namur' }, { name: 'Léa Martin', club: 'Dauphins' }])).toBe(2);
+        // Fiche pas encore générée : l'épreuve et le temps de la ligne ne font pas une autre personne
+        expect(count([{ name: 'Dupont Jean 50m brasse 45.20' }, { name: 'Dupont Jean 100m libre 1:20.00' }])).toBe(1);
+    });
+
+    test('une fiche par personne : le nombre seul', () => {
+        expect(window.participantsCountLabel([{ name: 'A' }, { name: 'B' }])).toBe('2');
+        expect(window.participantsCountLabel([{ name: 'A' }, { name: 'a' }])).toBe('2 inscriptions · 1 personne');
+    });
+});
+
 describe('repli de « Participants disponibles »', () => {
     test('la flèche replie la liste, sur place, et le choix reste après un rafraîchissement', () => {
         const btn = () => document.getElementById('participants-toggle-1');
@@ -236,7 +256,7 @@ describe('repli de « Participants disponibles »', () => {
         btn().click();
         expect(body().hidden).toBe(true);
         expect(btn().getAttribute('aria-expanded')).toBe('false');
-        expect(btn().textContent).toMatch(/^▸ 👥 Participants disponibles \(5\)/);
+        expect(btn().textContent).toMatch(/^▸ 👥 Participants disponibles \(/);
         window.refreshChronoDisplay(1);
         expect(body().hidden).toBe(true);
         btn().click();
