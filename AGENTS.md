@@ -26,7 +26,7 @@ pour un exemple de dérive doc/code qui a causé de faux diagnostics).
 ├── script.js               # Legacy — dark mode uniquement (37 lignes), PAS la logique de l'app
 ├── AGENTS.md               # Cette documentation
 ├── claude.md                # Guide d'architecture pour agents IA (structure de données, patterns critiques)
-├── src/                    # Toute la logique applicative (20 modules IIFE, ~31k lignes)
+├── src/                    # Toute la logique applicative (21 modules IIFE, ~31k lignes)
 │   ├── config.iife.js      # Configuration (divisions, terrains)
 │   ├── utils.iife.js       # Fonctions utilitaires
 │   ├── notifications.iife.js # Système de notifications
@@ -42,6 +42,7 @@ pour un exemple de dérive doc/code qui a causé de faux diagnostics).
 │   ├── export-json.iife.js # Export/Import JSON du championnat
 │   ├── export-print.iife.js # Impression / PDF (feuilles de match, récaps)
 │   ├── chrono.iife.js      # Moteur de chronométrage live (raceData, timer, tours) — backend du mode CHRONO par journée, voir section 11
+│   ├── lists.iife.js       # « 📋 Listes ▾ » : fiche individuelle, meilleures performances, voir section 12 bis
 │   ├── search.iife.js      # Barre de recherche 🔍 dans la page (façon Ctrl+F), voir section 13 bis
 │   ├── darkmode.iife.js    # Mode sombre : assombrit les couleurs inline claires, voir section 13 ter
 │   ├── mobile.iife.js      # Téléphone : tableaux trop larges défilables, voir section 13 quater
@@ -53,7 +54,7 @@ pour un exemple de dérive doc/code qui a causé de faux diagnostics).
 ```
 Ordre de chargement dans `index.html` : config, utils, notifications, state,
 clubs, multisport, players, ui, matches, pools, ranking, export-json,
-export-print, chrono, search, darkmode, mobile, a11y, init (puis `script.js`). Un script chargé plus tard peut écraser un
+export-print, chrono, lists, search, darkmode, mobile, a11y, init (puis `script.js`). Un script chargé plus tard peut écraser un
 `window.x =` du même nom défini plus tôt — c'est ce qui rendait
 `export.iife.js` (supprimé, issue #64) mort : ses fonctions étaient
 écrasées par `export-json.iife.js`/`export-print.iife.js` chargés après.
@@ -335,6 +336,12 @@ lors du même nettoyage.
 - `showPlayerDetails()`, `exportGeneralRanking()`, `exportGeneralRankingToPDF()`, `toggleDayMatches()`, `updateStats()`
 - **🔍 Vérifier les noms** : `showNameCheckModal()`, `applyNameCheckMerge(i)`, `ignoreNameCheckGroup(i)` (« 🙅 Personnes différentes », paires mémorisées dans `championship.nameCheckIgnored`). Moteur testable : `compareNamesForCheck(a, b)` (→ `null` ou `{score, reasons, weak}` : comparaison mot par mot dans n'importe quel ordre — inversion nom/prénom, fautes de frappe, articles/« club » ignorés, mots en plus (club), initiale ; numéros différents = entrées différentes), `collectChampionshipPlayerNames()` (occurrences, clubs, inscriptions par journée, adversaires), `groupSimilarPlayerNames(items, ignorés)` (jamais deux noms qui se sont affrontés ; liens fragiles — un seul mot, initiale — gardés seulement s'ils ne visent qu'une personne et pas deux inscrits du même jour ; clubs différents → incertain), `suggestNameForGroup(members)`. Après fusion, doublons de la liste d'une journée retirés. Tests : `tests/unit/nameCheck.test.js`
 
+### 12 bis. lists.iife.js
+**Rôle** : menu « 📋 Listes ▾ » (`toggleListsMenu(bouton)`) des onglets 🏆 Classement général et 🏅 Multisport (donc visible quel que soit le type de compétition). Documents ouverts dans une fenêtre à imprimer / enregistrer en PDF (`buildListDocument(sous-titre, corps)` : en-tête `rankingDocHeaderHTML`, `rankingPrintCSS`). Une **personne** = même nom sans casse ni accents (`personKey`), dans les journées Matchs ET Courses.
+- **🪪 Fiche individuelle** : `showPersonSheetModal()` (nom à choisir dans une liste, Entrée = ouvrir ; « 📚 Toutes les fiches », une par page imprimée), `openSelectedPersonSheet()`, `openPersonSheets(noms)` (`[]` = tout le monde), `buildPersonSheetsHTML(noms)`. Données : `collectPersonRecords()` → `{clé: {name, clubs, matchDays, races, general}}` — Matchs : par journée et division, rang du jour (`getDayDivisionRanking` / `singleScoreRanking`), V/N/D, points, chaque match (phase : tour, poule, tour de phase finale ; adversaire ; score de son point de vue, sets compris ; résultat) ; place au classement général (`calculateGeneralRanking`) ; Courses : épreuve, série, temps, rang dans l'épreuve (toutes séries, `rankSerieResults`), DNS / DISQ / à nager
+- **🥇 Meilleures performances** / **📜 Liste par épreuve** : `openBestPerformances()` / `openAllPerformances()`, `buildBestPerformancesHTML(all)`, `calculateBestPerformances(all)` → `{races, divisions}` (`all` = toutes les performances : une ligne par personne et par journée, record marqué `personalBest` si elle en a plusieurs, absents / disqualifiés en fin de liste `outOfRace` ; sinon la meilleure de chacun). Courses : épreuves regroupées par nom (sans casse ni accents) sur toutes les journées, meilleur temps de chaque personne (plus longue distance d'abord), journée + série où il a été fait ; colonnes Club / Distance seulement si utiles. Matchs, par division : meilleur score (journées en score unique) et meilleure journée (points du jour, puis différence, puis victoires)
+- `listPersonNames()`, `closePersonSheetModal()`
+
 ### 13. export-json.iife.js et export-print.iife.js
 **Rôle** : Export/Import JSON et impression/PDF. `export.iife.js` (l'ancien
 fichier documenté ici) a été supprimé (issue #64 sur GitHub, 2026-09) : ses
@@ -504,7 +511,7 @@ chargement réel (voir `<script>` dans `index.html`) :
 2. state, clubs
 3. multisport, players, ui
 4. scoring, matches, pools, ranking
-5. export-json, export-print, chrono, search, darkmode, mobile, a11y
+5. export-json, export-print, chrono, lists, search, darkmode, mobile, a11y
 6. init (bootstrap), puis `script.js` (interrupteur du mode sombre)
 
 Un module chargé plus tard écrase silencieusement un `window.x =` du même

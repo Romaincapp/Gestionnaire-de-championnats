@@ -1,0 +1,177 @@
+/**
+ * @jest-environment jsdom
+ *
+ * « 📋 Listes ▾ » des onglets de classement (demande utilisateur) :
+ * - 🪪 fiche individuelle : parcours d'une personne, journées Matchs ET Courses ;
+ * - 🥇 meilleures performances, toutes journées confondues : par épreuve (Courses)
+ *   et par division (Matchs).
+ */
+const { loadModules, DEFAULT_ORDER } = require('../helpers/loadApp');
+
+beforeAll(() => {
+    loadModules(DEFAULT_ORDER);
+});
+
+const match = (p1, p2, s1, s2, extra = {}) => ({
+    player1: p1, player2: p2, score1: s1, score2: s2, completed: true,
+    winner: s1 > s2 ? p1 : s2 > s1 ? p2 : null, ...extra,
+});
+
+const serie = (id, name, results, participants = null) => ({
+    id, name, distance: 50,
+    participants: participants || results.map((r, i) => ({ id: id * 100 + i, name: r[0], club: r[2] || '', status: 'finished' })),
+    results: results.map(r => ({ name: r[0], time: r[1], club: r[2] || '' })),
+});
+
+beforeEach(() => {
+    championship.config = { numberOfDivisions: 1, numberOfCourts: 2 };
+    championship.days = {
+        1: {
+            dayType: 'championship',
+            players: { 1: [{ name: 'Léa Martin', club: 'CN Namur' }, { name: 'Tom Roux', club: '' }, { name: 'Ana Diaz', club: '' }] },
+            matches: { 1: [
+                match('Léa Martin', 'Tom Roux', 11, 5, { tour: 1 }),
+                match('Ana Diaz', 'Léa Martin', 11, 9, { tour: 2 }),
+                match('Tom Roux', 'Ana Diaz', 7, 11, { tour: 3 }),
+            ] },
+        },
+        2: {
+            dayType: 'chrono', players: {}, matches: {},
+            chronoData: {
+                events: [{ id: 1, name: '50m libre', series: [serie(1, 'Série 1', [['Lea Martin', 32000, 'CN Namur'], ['Bob Durand', 30000]])] }],
+                series: [], participants: [],
+            },
+        },
+        3: {
+            dayType: 'chrono', players: {}, matches: {},
+            chronoData: {
+                events: [
+                    { id: 1, name: '50M Libre', series: [serie(1, 'Série 2', [['Léa Martin', 31000, 'CN Namur'], ['Bob Durand', 33000]],
+                        [{ id: 1, name: 'Léa Martin', status: 'finished' }, { id: 2, name: 'Bob Durand', status: 'finished' }, { id: 3, name: 'Zoé Petit', status: 'dns' }, { id: 4, name: 'Max Blanc' }])] },
+                ],
+                series: [], participants: [],
+            },
+        },
+    };
+});
+
+describe('fiche individuelle', () => {
+    test('une personne réunit ses journées Matchs et Courses (nom sans casse ni accents)', () => {
+        const lea = collectPersonRecords()['lea martin'];
+        expect(lea.clubs).toEqual(['CN Namur']);
+        expect(lea.matchDays).toHaveLength(1);
+        const d = lea.matchDays[0];
+        expect([d.wins, d.losses]).toEqual([1, 1]);
+        expect(d.matches.map(m => [m.phase, m.opponent, m.score, m.result])).toEqual([
+            ['Tour 1', 'Tom Roux', '11-5', 'V'],
+            ['Tour 2', 'Ana Diaz', '9-11', 'D'],
+        ]);
+        expect(d.rank).toEqual({ rank: 2, total: 3 });
+        expect(lea.races.map(r => [r.dayNumber, r.serieName, r.time, r.rank, r.total])).toEqual([
+            [2, 'Série 1', 32000, 2, 2],
+            [3, 'Série 2', 31000, 1, 2],
+        ]);
+    });
+
+    test('absent (DNS) et pas encore nagé apparaissent sur la fiche', () => {
+        const people = collectPersonRecords();
+        expect(people['zoe petit'].races[0].status).toBe('dns');
+        expect(people['max blanc'].races[0].status).toBe('pending');
+        expect(buildPersonSheetsHTML(['Zoé Petit'])).toMatch(/1 course \(1 absence\)/);
+        expect(buildPersonSheetsHTML(['Max Blanc'])).toMatch(/1 course \(1 à nager\)/);
+    });
+
+    test('HTML : résumé, matchs et courses ; toutes les fiches = une section par personne', () => {
+        const html = buildPersonSheetsHTML(['LEA MARTIN']);
+        const box = document.createElement('div');
+        box.innerHTML = html;
+        expect(box.querySelectorAll('.person-sheet')).toHaveLength(1);
+        expect(box.textContent).toMatch(/3 journées · 2 matchs \(1 V · 0 N · 1 D\) · 2 courses/);
+        expect(box.textContent).toMatch(/Journée 1 · Division 1 · 2e sur 3/);
+        expect(box.textContent).toMatch(/50M Libre/);
+        expect(box.textContent).toMatch(/1er sur 2/);
+        const all = document.createElement('div');
+        all.innerHTML = buildPersonSheetsHTML([]);
+        expect(all.querySelectorAll('.person-sheet')).toHaveLength(6);
+    });
+
+    test('les noms sont échappés', () => {
+        championship.days[1].players[1].push({ name: '<b>X</b>' });
+        expect(buildPersonSheetsHTML(['<b>X</b>'])).toContain('&lt;b&gt;X&lt;/b&gt;');
+    });
+
+    test('fenêtre de choix : ouvre la fiche de la personne tapée', () => {
+        const write = jest.fn();
+        window.open = jest.fn(() => ({ document: { write, close() {} }, focus() {} }));
+        showPersonSheetModal();
+        expect(document.querySelectorAll('#personSheetNames option')).toHaveLength(6);
+        document.getElementById('personSheetName').value = 'tom roux';
+        expect(openSelectedPersonSheet()).toBe(true);
+        expect(document.getElementById('personSheetModal')).toBeNull();
+        expect(write.mock.calls[0][0]).toMatch(/Tom Roux/);
+        expect(write.mock.calls[0][0]).toMatch(/window\.print/);
+    });
+});
+
+describe('liste par épreuve (toutes les performances)', () => {
+    test('Courses : chaque performance de chaque journée, record perso marqué, absents en fin de liste', () => {
+        const { races } = calculateBestPerformances(true);
+        expect(races[0].entries.map(e => [e.rank, e.name, e.dayNumber, !!e.personalBest])).toEqual([
+            [1, 'Bob Durand', 2, true],
+            [2, 'Léa Martin', 3, true],
+            [3, 'Lea Martin', 2, false],
+            [4, 'Bob Durand', 3, false],
+        ]);
+        expect(races[0].people).toBe(2);
+        expect(races[0].outOfRace.map(o => [o.name, o.status, o.dayNumber])).toEqual([['Zoé Petit', 'dns', 3]]);
+    });
+
+    test('document : compte des performances et des personnes, absent signalé', () => {
+        const box = document.createElement('div');
+        box.innerHTML = buildBestPerformancesHTML(true);
+        expect(box.textContent).toMatch(/toutes les performances par épreuve/);
+        expect(box.textContent).toMatch(/4 performances · 2 personnes/);
+        expect(box.textContent).toMatch(/record perso/);
+        expect(box.textContent).toMatch(/Zoé Petit.*Absent \(DNS\)/);
+        expect(box.textContent).toMatch(/Division 1 · toutes les journées/);
+    });
+});
+
+describe('meilleures performances', () => {
+    test('Courses : même épreuve sur plusieurs journées, meilleur temps de chacun', () => {
+        const { races } = calculateBestPerformances();
+        expect(races).toHaveLength(1);
+        expect(races[0].days).toEqual([2, 3]);
+        expect(races[0].entries.map(e => [e.rank, e.name, e.time, e.dayNumber])).toEqual([
+            [1, 'Bob Durand', 30000, 2],
+            [2, 'Léa Martin', 31000, 3],
+        ]);
+    });
+
+    test('Matchs : meilleure journée de chaque joueur par division ; score unique : meilleur score', () => {
+        const { divisions } = calculateBestPerformances();
+        expect(divisions[0].days.map(e => e.name)).toEqual(['Ana Diaz', 'Léa Martin', 'Tom Roux']);
+        championship.days[1].scoring = { mode: 'single' };
+        championship.days[1].singleScores = { 1: { 'Léa Martin': 40, 'Tom Roux': 55 } };
+        expect(isSingleScoreMode(1)).toBe(true);
+        const res = calculateBestPerformances().divisions[0];
+        expect(res.scores.map(e => [e.rank, e.name, e.score])).toEqual([[1, 'Tom Roux', 55], [2, 'Léa Martin', 40]]);
+    });
+
+    test('document : sections Courses et Matchs', () => {
+        const box = document.createElement('div');
+        box.innerHTML = buildBestPerformancesHTML();
+        expect(box.textContent).toMatch(/Courses — meilleure performance par épreuve/);
+        expect(box.textContent).toMatch(/journées J2, J3/);
+        expect(box.textContent).toMatch(/Division 1 · meilleure journée/);
+    });
+});
+
+test('menu « 📋 Listes ▾ » : fiche individuelle et meilleures performances', () => {
+    loadModules(['init']);
+    document.body.innerHTML = '<button id="b">📋 Listes ▾</button>';
+    toggleListsMenu(document.getElementById('b'));
+    expect([...document.querySelectorAll('#listsMenu [role="menuitem"] .am-label')].map(e => e.textContent))
+        .toEqual(['Fiche individuelle', 'Meilleures performances', 'Liste par épreuve']);
+    closeActionMenu(false);
+});

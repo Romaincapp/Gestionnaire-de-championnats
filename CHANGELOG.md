@@ -13,6 +13,19 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### 📋 Classement : fiches individuelles et meilleures performances
+- Nouveau bouton « 📋 Listes ▾ » dans l'onglet Classement (et Multisport).
+- 🪪 **Fiche individuelle** : tout le parcours d'une personne, toutes journées — matchs
+  (adversaires, scores, résultat, place du jour, place au classement général) et courses
+  (épreuve, série, temps, rang dans l'épreuve, absences). Une fiche ou toutes les fiches
+  (une par page), à imprimer ou enregistrer en PDF.
+- 🥇 **Meilleures performances** : la meilleure performance de chacun, toutes journées
+  confondues — par épreuve pour les courses (meilleur temps, avec la journée et la série),
+  par division pour les matchs (meilleure journée, ou meilleur score en score unique).
+- 📜 **Liste par épreuve** : toutes les performances de chaque épreuve, toutes journées
+  confondues (une ligne par personne et par journée, « ★ record perso » sur sa meilleure,
+  absents et disqualifiés en fin de liste) ; pour les matchs, toutes les journées par division.
+
 ### 📍 Courses : modifier et retirer des participants sans perdre sa place
 - Après une modification ou un retrait, la liste « Participants disponibles » reste où elle
   était (avant, elle revenait en haut) ; le filtre tapé est gardé. Vaut pour tout
