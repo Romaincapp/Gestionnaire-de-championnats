@@ -1655,6 +1655,7 @@
             var c = clubs[i];
             var cn = c.tokens.slice().sort().join(' ');
             if (!cn || cn === norm) continue;
+            if (!sameNameNumbers(cn, norm)) continue;
             if (levenshtein(cn, norm) <= Math.max(1, Math.floor(Math.min(cn.length, norm.length) / 6))) return { club: c.club, why: 'faute de frappe ?' };
             var small = tk.length <= c.tokens.length ? tk : c.tokens;
             var big = small === tk ? c.tokens : tk;
@@ -4160,6 +4161,17 @@
         return tokens.join(' ');
     }
 
+    // Nombres d'un nom (« Relais 12 » → « 12 »), dans l'ordre : deux noms aux nombres
+    // différents (Équipe 1 / Équipe 2, Martin / Martin 2) sont deux entrées différentes,
+    // jamais une faute de frappe (même règle que compareNamesForCheck, ranking.iife.js)
+    function nameNumbers(text) {
+        return (String(text || '').match(/\d+/g) || []).map(function(n) { return String(Number(n)); }).sort().join(' ');
+    }
+    function sameNameNumbers(a, b) {
+        return nameNumbers(a) === nameNumbers(b);
+    }
+    global.sameNameNumbers = sameNameNumbers;
+
     function levenshtein(a, b) {
         a = a || ''; b = b || '';
         var m = a.length, n = b.length;
@@ -4224,6 +4236,7 @@
             for (var i = 0; i < groups.length; i++) {
                 var g = groups[i];
                 if (g.norm === norm) { best = g; break; }
+                if (!sameNameNumbers(g.norm, norm)) continue;
                 var d = levenshtein(g.norm, norm);
                 var tol = Math.max(1, Math.floor(Math.min(g.norm.length, norm.length) / 6));
                 if (d <= tol) { best = g; break; }
@@ -4549,6 +4562,7 @@
             for (var i = 0; i < groups.length && !best; i++) {
                 var g = groups[i];
                 if (g.norm === norm) { best = g; break; }
+                if (!sameNameNumbers(g.norm, norm)) continue;
                 var d = levenshtein(g.norm, norm);
                 if (d <= Math.max(1, Math.floor(Math.min(g.norm.length, norm.length) / 6))) { best = g; break; }
                 var small = tk.length <= g.tokens.length ? tk : g.tokens;
