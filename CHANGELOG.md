@@ -13,6 +13,9 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### Corrigé
+- « 🔤 Harmoniser les noms » ne propose plus de fusionner des noms qui ne diffèrent que par un nombre (« Équipe 1 » / « Équipe 2 », « Relais 12 » / « Relais 13 ») ; même règle pour « 🏛️ Harmoniser les clubs ».
+
 ### ☑️ Liste de réinscription
 - « 📋 Listes ▾ → ☑️ Liste de réinscription » : tous les athlètes déjà venus, par club, avec une case à cocher, leurs épreuves et leur meilleur temps, et une colonne à remplir pour la prochaine compétition (+ lignes vides pour les nouveaux). Aussi en Excel (CSV).
 - Une fenêtre permet de choisir, à chaque fois, ce qui apparaît : regroupement par club, catégorie, épreuves, meilleur temps, division, dernière journée, colonne à remplir, lignes pour les nouveaux.

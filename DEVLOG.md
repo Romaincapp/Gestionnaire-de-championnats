@@ -33,6 +33,13 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-04 — Harmoniser les noms : les nombres comptent
+
+- **Contexte** : question utilisateur — « Harmoniser les noms prend-il en compte les chiffres ? » Non : « Equipe 1 » / « Equipe 2 » et « Relais 12 » / « Relais 13 » étaient proposés (cochés) à la fusion, un chiffre différent comptant comme une faute de frappe.
+- **Fait** : `nameNumbers` / `sameNameNumbers` (exposée) dans `src/multisport.iife.js` ; appliquée à `groupSimilarNames` (Harmoniser les noms), `findClubVariantGroups` (Harmoniser les clubs) et `closeKnownClub` (contrôle des clubs à l'ajout). Fautes de frappe toujours détectées. Test `tests/unit/nameHarmonizationNumbers.test.js`.
+- **Fichiers/modules touchés** : `src/multisport.iife.js`, `tests/unit/nameHarmonizationNumbers.test.js`, `AGENTS.md`, `CHANGELOG.md`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅
+
 ### 2026-12-04 — Listes : liste de réinscription à cocher
 
 - **Contexte** : demande utilisateur — une liste à cocher pour réinscrire les athlètes à la compétition suivante.
