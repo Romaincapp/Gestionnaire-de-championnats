@@ -126,6 +126,7 @@ function buildScreens(page, info) {
         ['modal-classement-complet', call('switchTab(3); showCompleteDayRanking(3)')],
         ['modal-verif-noms', call('showNameCheckModal()')],
         ['modal-fiche-individuelle', call('showPersonSheetModal()')],
+        ['modal-liste-reinscription', call('showReregistrationModal()')],
         ['modal-poules-resume-joueur', call(`switchTab(1); showPlayerPoolSummary(1, 1, ${JSON.stringify(info.poolPlayer)})`)],
         ['modal-poules-moduler', call('switchTab(1); showModulatePoolsModal(1)')],
         ['modal-poules-import-classements', call('switchTab(1); showImportPoolRankingsModal(1)')],

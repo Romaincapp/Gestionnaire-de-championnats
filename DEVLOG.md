@@ -33,6 +33,14 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-04 — Listes : liste de réinscription à cocher
+
+- **Contexte** : demande utilisateur — une liste à cocher pour réinscrire les athlètes à la compétition suivante.
+- **Fait** : `buildReregistrationList` / `buildReregistrationHTML` / `buildReregistrationCSV` / `openReregistrationList` dans `src/lists.iife.js` ; `downloadListCSV('checklist')` ; 2 entrées dans « 📋 Listes ▾ ». Rendu vérifié dans Chromium avec `Natation Beauraing good (1).json`.
+- **Colonnes au choix** (demande suivante) : fenêtre `showReregistrationModal` avant l'ouverture, tout coché à chaque fois, sans mémorisation (l'utilisateur veut choisir selon le besoin du moment). Excel = mêmes choix. Fenêtre ajoutée à `tests/e2e/screens.js` ; `test:a11y`, `test:darkmode`, `test:contrast` : 0 défaut.
+- **Fichiers/modules touchés** : `src/lists.iife.js`, `tests/unit/lists.test.js`, `tests/e2e/screens.js`, `AGENTS.md`, `CHANGELOG.md`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅
+
 ### 2026-12-04 — Import : « Format de fichier non reconnu » avec un export de journée natation
 
 - **Contexte** : import d'une compétition natation par « 🗂️ Un championnat » → « Format de fichier non reconnu ». Le fichier était un export de journée (`raceData`), que seul « 📄 Une compétition » lisait.
