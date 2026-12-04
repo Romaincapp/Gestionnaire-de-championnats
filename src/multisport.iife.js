@@ -1343,6 +1343,10 @@
             '<th class="bulk-grid-del"><span class="pt-sr-only">Retirer</span></th></tr></thead><tbody></tbody></table></div>' +
             '<button type="button" class="ranking-action-btn" style="margin-top: 8px;" onclick="addBulkGridRow(' + dayNumber + ', null, true)">➕ Ligne</button>' +
             '</div>' +
+            // Fichier CSV (ex. « 📥 Fichier à importer » de la liste de réinscription) : rempli dans le tableau
+            '<p data-bulk-input style="margin: 10px 0 0; font-size: 13px;">' +
+            '<input type="file" id="bulk-file-' + dayNumber + '" accept=".csv,.txt,.tsv,.xlsx,.xls" style="display: none;" onchange="importBulkParticipantsFile(' + dayNumber + ', event)">' +
+            '<button type="button" class="apm-link" style="background: none; border: none; padding: 0;" onclick="document.getElementById(\'bulk-file-' + dayNumber + '\').click()" title="Fichier CSV avec une ligne de titres (Nom, Prénom, Club, Catégorie, Épreuve), par exemple le « 📥 Fichier à importer » de la liste de réinscription">📁 ou importer un fichier CSV</button></p>' +
             '<div style="margin: 15px 0;" data-bulk-input>' +
             '<label for="bulk-participants-category-' + dayNumber + '" style="font-size: 12px; color: #555; display: block; margin-bottom: 4px;">Catégorie par défaut (optionnel — pour les participants sans catégorie)</label>' +
             '<input type="text" id="bulk-participants-category-' + dayNumber + '" list="categoryList-' + dayNumber + '" placeholder="ex: Solo, Équipe..." style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; box-sizing: border-box;">' +
@@ -1492,6 +1496,13 @@
         event.preventDefault();
         var lines = text.replace(/\r/g, '').split('\n');
         while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+        // Bloc copié avec sa ligne de titres (« Nom, Prénom, Club… », fichier de la liste
+        // de réinscription) : chaque colonne va dans la sienne, où que l'on colle
+        var titled = global.importRowsFromTable(lines.map(function(l) { return l.split('\t'); }));
+        if (titled) {
+            fillBulkGridFromImport(dayNumber, titled, event.target.closest('tr'));
+            return;
+        }
         var startTr = event.target.closest('tr');
         var startCol = BULK_COLUMNS.findIndex(function(c) { return c.key === event.target.dataset.col; });
         var rows = bulkGridRows(dayNumber);
@@ -1506,6 +1517,69 @@
         });
         var last = bulkGridRows(dayNumber);
         if (bulkRowFilled(last[last.length - 1])) addBulkGridRow(dayNumber);
+    }
+
+    /**
+     * Lignes lues avec leurs titres (importRowsFromTable) → tableau « 📊 Tableau », à partir
+     * de la ligne startTr (sinon de la 1re ligne vide). Nom et Prénom : comme dans le fichier.
+     * Retourne le nombre de lignes remplies.
+     */
+    function fillBulkGridFromImport(dayNumber, items, startTr) {
+        var rows = bulkGridRows(dayNumber);
+        var rowIndex = startTr ? rows.indexOf(startTr) : -1;
+        if (rowIndex < 0) {
+            rowIndex = rows.length;
+            while (rowIndex > 0 && !bulkRowFilled(rows[rowIndex - 1])) rowIndex--;
+        }
+        items.forEach(function(v, i) {
+            var tr = bulkGridRows(dayNumber)[rowIndex + i] || addBulkGridRow(dayNumber);
+            BULK_COLUMNS.forEach(function(c) {
+                tr.querySelector('input[data-col="' + c.key + '"]').value = v[c.key] || '';
+            });
+        });
+        var last = bulkGridRows(dayNumber);
+        if (!last.length || bulkRowFilled(last[last.length - 1])) addBulkGridRow(dayNumber);
+        return items.length;
+    }
+
+    /**
+     * Fichier CSV (ou texte copié d'un tableur) → tableau à vérifier avant « 💾 Ajouter ».
+     * Avec une ligne de titres, colonnes reconnues par leur nom (Nom, Prénom, Club,
+     * Catégorie, Épreuve ; « Réinscrire » : seules les lignes marquées) ; sinon dans
+     * l'ordre du tableau. Retourne le nombre de lignes reprises.
+     */
+    function loadBulkParticipantsText(dayNumber, text) {
+        var table = global.parseDelimitedText(text);
+        var items = global.importRowsFromTable(table);
+        if (!items) {
+            items = table.map(function(cells) {
+                var v = {};
+                BULK_COLUMNS.forEach(function(c, j) { v[c.key] = cells[j] || ''; });
+                return v;
+            }).filter(function(v) { return v.nom || v.prenom; });
+        }
+        if (!items.length) return 0;
+        setBulkParticipantsMode(dayNumber, 'table');
+        return fillBulkGridFromImport(dayNumber, items, null);
+    }
+
+    function importBulkParticipantsFile(dayNumber, event) {
+        var input = event.target;
+        var file = input.files && input.files[0];
+        if (!file) return;
+        if (/\.xlsx?$/i.test(file.name)) {
+            showNotification('Enregistrez d\'abord le fichier au format CSV (Excel : Fichier › Enregistrer sous › CSV), puis importez-le.', 'warning');
+            input.value = '';
+            return;
+        }
+        var reader = new FileReader();
+        reader.onload = function(e) {
+            var n = loadBulkParticipantsText(dayNumber, e.target.result);
+            showNotification(n ? n + ' ligne' + (n > 1 ? 's' : '') + ' reprise' + (n > 1 ? 's' : '') + ' du fichier : vérifiez puis « 💾 Ajouter »'
+                : 'Aucun participant trouvé dans le fichier', n ? 'success' : 'warning');
+        };
+        reader.readAsText(file);
+        input.value = '';
     }
 
     function closeAddParticipantsModal(dayNumber) {
@@ -2007,6 +2081,8 @@
     global.removeBulkGridRow = removeBulkGridRow;
     global.onBulkGridInput = onBulkGridInput;
     global.onBulkGridPaste = onBulkGridPaste;
+    global.loadBulkParticipantsText = loadBulkParticipantsText;
+    global.importBulkParticipantsFile = importBulkParticipantsFile;
     global.parseBulkParticipantLine = parseBulkParticipantLine;
     global.splitNomPrenom = splitNomPrenom;
 

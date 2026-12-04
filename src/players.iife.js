@@ -102,18 +102,30 @@
             try {
                 let players = [];
 
-                if (fileExtension === 'csv') {
-                    const csvData = e.target.result;
-                    const lines = csvData.split('\n').filter(line => line.trim());
-
-                    lines.forEach(line => {
-                        const parts = line.split(/[,;]/);
-                        const name = formatProperName(parts[0]?.trim());
-                        const division = parseInt(parts[1]?.trim()) || 1;
-                        if (name) {
-                            players.push({ name, division });
-                        }
-                    });
+                if (fileExtension === 'csv' || fileExtension === 'txt' || fileExtension === 'tsv') {
+                    const table = parseDelimitedText(e.target.result);
+                    const titled = importRowsFromTable(table);
+                    if (titled) {
+                        // Ligne de titres (Nom, Prénom, Club, Division… — ex. fichier de la liste de
+                        // réinscription) : colonnes reconnues par leur nom, une personne une fois
+                        const seen = new Set();
+                        titled.forEach(v => {
+                            const name = formatProperName((v.nom + ' ' + v.prenom).trim());
+                            if (!name || seen.has(name.toLowerCase())) return;
+                            seen.add(name.toLowerCase());
+                            const division = parseGridDivision(v.division);
+                            players.push({ name, club: v.club, division: division > 0 ? division : 1 });
+                        });
+                    } else {
+                        // Sans titres : colonne A = nom, colonne B = division
+                        table.forEach(parts => {
+                            const name = formatProperName(parts[0]?.trim());
+                            const division = parseInt(parts[1]?.trim()) || 1;
+                            if (name) {
+                                players.push({ name, division });
+                            }
+                        });
+                    }
                 } else if (['xlsx', 'xls'].includes(fileExtension)) {
                     const data = new Uint8Array(e.target.result);
                     const workbook = XLSX.read(data, { type: 'array' });
@@ -140,7 +152,7 @@
                 addPlayerModalDayNumber = dayNumber;
                 submitAddPlayerEntries(players.map(p => ({
                     name: p.name,
-                    club: '',
+                    club: p.club || '',
                     division: Math.min(Math.max(p.division, 1), numDivisions)
                 })), 'file');
 
@@ -150,7 +162,7 @@
             }
         };
 
-        if (fileExtension === 'csv') {
+        if (fileExtension === 'csv' || fileExtension === 'txt' || fileExtension === 'tsv') {
             reader.readAsText(file);
         } else {
             reader.readAsArrayBuffer(file);
@@ -615,6 +627,14 @@
         const rowIndex = playerGridRows().indexOf(target.closest('tr'));
         const startCol = Array.from(target.closest('tr').querySelectorAll('input[data-col]')).indexOf(target);
 
+        // Bloc copié avec sa ligne de titres (Nom, Prénom, Club, Division… — fichier de la
+        // liste de réinscription) : chaque valeur dans la colonne de même sens
+        const titled = importRowsFromTable(lines.map(l => l.split('\t')));
+        if (titled) {
+            fillPlayerGridFromImport(titled, rowIndex);
+            return;
+        }
+
         const snapshot = capturePlayerGrid();
         pushPlayerGridUndo(snapshot);
         const widest = Math.max(...lines.map(l => l.split('\t').length));
@@ -631,6 +651,46 @@
         refreshPlayerGridSelection();
     }
     window.onPlayerGridPaste = onPlayerGridPaste;
+
+    /**
+     * Lignes lues avec leurs titres (importRowsFromTable) → tableau, à partir de la ligne
+     * rowIndex (sinon après la dernière remplie). Nom, Prénom, Club, Division vont dans la
+     * 1re colonne de ce sens (ajoutée si elle manque) ; Catégorie / Épreuve ignorées.
+     * Une personne présente sur plusieurs lignes (une par épreuve) n'est reprise qu'une fois.
+     */
+    function fillPlayerGridFromImport(items, rowIndex) {
+        const snapshot = capturePlayerGrid();
+        pushPlayerGridUndo(snapshot);
+        const columns = snapshot.columns.slice();
+        const seen = new Set();
+        items = items.filter(v => {
+            const key = (v.nom + ' ' + v.prenom).trim().toLowerCase();
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+        ['nom', 'prenom', 'club', 'division'].forEach(type => {
+            if (!columns.includes(type) && items.some(v => v[type])) columns.push(type);
+        });
+        const rows = snapshot.rows.map(r => ({ selected: r.selected, values: columns.map((_, j) => r.values[j] || '') }));
+        if (!(rowIndex >= 0)) {
+            rowIndex = rows.length;
+            while (rowIndex > 0 && !rows[rowIndex - 1].values.some(v => v)) rowIndex--;
+        }
+        items.forEach((v, i) => {
+            const r = rowIndex + i;
+            const values = columns.map(() => '');
+            ['nom', 'prenom', 'club', 'division'].forEach(type => {
+                const j = columns.indexOf(type);
+                if (j >= 0) values[j] = v[type] || '';
+            });
+            rows[r] = { selected: false, values };
+        });
+        if (rows[rows.length - 1].values.some(v => v)) rows.push({ selected: false, values: [] });
+        renderPlayerGrid({ columns, rows });
+        return items.length;
+    }
+    window.fillPlayerGridFromImport = fillPlayerGridFromImport;
 
     // Case Division : vide → null (division du menu), « 2 » / « D2 » / « Div 2 » → 2,
     // autre chose (« abc », « 0 ») → NaN, refusé

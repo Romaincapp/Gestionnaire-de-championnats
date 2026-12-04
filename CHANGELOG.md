@@ -13,6 +13,9 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### Ajouté
+- Liste de réinscription : bouton « 📥 Fichier à importer » — un fichier Excel (CSV) au format du tableau d'ajout (Nom, Prénom, Club, Catégorie, Épreuve avec le meilleur temps, Division). Marquez d'un « x » la colonne Réinscrire des lignes à garder, puis importez-le dans « ➕ Ajouter des participants » (nouveau lien « 📁 ou importer un fichier CSV ») ou « ➕ Ajouter des joueurs », ou collez-le dans leur onglet 📊 Tableau : les colonnes sont reconnues par leur titre.
+
 ### Corrigé
 - « 🏁 Séries automatiques » lit les temps écrits à la main (« 1min25 », « 1 min 25 », « 1m25 », « 45 sec », « 1'25 »…) comme temps d'engagement au lieu de les laisser dans le nom (« Thierry 1min25 »).
 - Un nom qui contient encore un temps est signalé « ⚠️ temps dans le nom ? » dans les Participants disponibles, et « 🔤 Harmoniser les noms » propose de le corriger partout. Relancer les séries automatiques répare aussi les noms abîmés.
