@@ -33,6 +33,13 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-04 — Import : « Format de fichier non reconnu » avec un export de journée natation
+
+- **Contexte** : import d'une compétition natation par « 🗂️ Un championnat » → « Format de fichier non reconnu ». Le fichier était un export de journée (`raceData`), que seul « 📄 Une compétition » lisait.
+- **Fait** : `handleChampionshipImport` se rabat sur `extractDaysFromImportData` (export de journée Courses → championnat d'une journée Courses). `importChronoDataForDay` passe par `findChronoDataInImport` (nouvelle, exposée) : `raceData`/`chronoData` ou première journée Courses non vide d'un championnat complet ; plus d'exigence de `version`. Test `tests/unit/importFormatsCrossed.test.js`.
+- **Fichiers/modules touchés** : `src/export-json.iife.js`, `src/multisport.iife.js`, `tests/unit/importFormatsCrossed.test.js`, `CHANGELOG.md`, `AGENTS.md`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅
+
 ### 2026-12-03 — Distance modifiable dans le ✏️ d'une épreuve
 - `src/multisport.iife.js` : champ « Distance (m) » dans `editEventForDay`, `getEventDistanceInfo`, `setEventDistance` (toutes les séries, `totalDistance` mis à l'échelle, cache `raceData`, refus pendant une course), `onEditEventDistanceInput` (le nom suit).
 - Tests : `tests/unit/editEventDistance.test.js` (5).

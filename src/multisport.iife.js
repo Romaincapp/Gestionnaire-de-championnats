@@ -6317,6 +6317,28 @@
         showNotification('Journée ' + dayNumber + ' (Courses) vidée', 'warning');
     }
 
+    /**
+     * Données Courses d'un fichier importé dans une journée : export d'une journée
+     * (`raceData` / `chronoData`) ou championnat complet (`championship.days`, on prend
+     * la première journée Courses qui a du contenu). → {events, series, participants, …} ou null
+     */
+    function findChronoDataInImport(importedData) {
+        if (!importedData || typeof importedData !== 'object') return null;
+        if (importedData.raceData) return importedData.raceData;
+        if (importedData.chronoData) return importedData.chronoData;
+        var days = importedData.championship && importedData.championship.days || importedData.days;
+        if (!days) return null;
+        var keys = Object.keys(days).sort(function(a, b) { return Number(a) - Number(b); });
+        var hasContent = function(cd) {
+            return cd && ((cd.events || []).length || (cd.series || []).length || (cd.participants || []).length);
+        };
+        for (var i = 0; i < keys.length; i++) {
+            var d = days[keys[i]];
+            if (d && hasContent(d.chronoData)) return d.chronoData;
+        }
+        return null;
+    }
+
     function importChronoDataForDay(dayNumber) {
         var input = document.createElement('input');
         input.type = 'file';
@@ -6331,16 +6353,13 @@
                 try {
                     var importedData = JSON.parse(event.target.result);
 
-                    if (!importedData.version) {
-                        throw new Error('Fichier non valide : version manquante');
-                    }
-
-                    var data = importedData.raceData || importedData.chronoData;
+                    var data = findChronoDataInImport(importedData);
                     if (!data) {
                         throw new Error('Données chrono introuvables dans le fichier');
                     }
 
-                    var stats = importedData.stats || {};
+                    // Stats du fichier seulement pour un export de journée (celles d'un championnat portent sur tout)
+                    var stats = (importedData.raceData || importedData.chronoData) ? (importedData.stats || {}) : {};
                     var exportDate = importedData.exportDate ? new Date(importedData.exportDate).toLocaleDateString() : '?';
                     var confirmMsg = 'Importer cette compétition dans la Journée ' + dayNumber + ' ?\n\n' +
                         '📅 Date d\'export : ' + exportDate + '\n' +
@@ -6538,6 +6557,7 @@
     global.refreshChronoDisplay = refreshChronoDisplay;
     global.exportChronoDataForDay = exportChronoDataForDay;
     global.importChronoDataForDay = importChronoDataForDay;
+    global.findChronoDataInImport = findChronoDataInImport;
     global.clearChronoDataForDay = clearChronoDataForDay;
     global.getChronoQuickCopySources = getChronoQuickCopySources;
     global.quickCopyToChrono = quickCopyToChrono;

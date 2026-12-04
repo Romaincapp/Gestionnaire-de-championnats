@@ -13,6 +13,9 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### Corrigé
+- Importer ▾ « 🗂️ Un championnat » accepte aussi un fichier exporté d'une seule journée Courses (plus de « Format de fichier non reconnu ») ; « 📄 Une compétition » accepte aussi un championnat complet (première journée Courses).
+
 ### Ajouté
 - ✏️ d'une épreuve (Courses) : la **distance** se modifie ; elle s'applique à toutes les séries de l'épreuve (distances déjà parcourues recalculées) et le nom « 50m Brasse » suit automatiquement.
 
