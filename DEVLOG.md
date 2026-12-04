@@ -33,6 +33,15 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-04 — Séries automatiques : temps écrits à la main, noms avec un temps signalés
+
+- **Contexte** : demande utilisateur — des noms comme « Thierry 1min25 » apparaissaient : le temps n'était pas reconnu et restait dans le nom.
+- **Fait** : `parseSwimmingTime` (`src/chrono.iife.js`) lit `1min25`, `1 min 25`, `1mn25`, `1min25s30`, `1m25`, `45s`/`45 sec`, `1'25`, `32"`. `swimmingNameTimeResidue` (nouvelle) repère un temps resté dans un nom ; `applySwimmingCorrections` ne reprend plus un nom abîmé à la régénération. `src/multisport.iife.js` : badge « ⚠️ temps dans le nom ? » (`participantTimeInNameReason`) et section « ⏱️ Temps resté dans le nom » dans « 🔤 Harmoniser les noms » (`findNamesWithTime`). Vérifié : les 150 lignes réelles de `natation test 2.json` ne donnent aucun nom avec un temps ; `npm run test:e2e` et `test:a11y` : 0 problème.
+- **Contrôle à l'ajout** (demande suivante) : suggestion `time` dans `analyzeNewParticipants` (« 🔍 À vérifier ») ; ligne sans épreuve avec un temps : décochée (sur la liste réelle de l'e2e, « Cordée Sport… Libre. 01:02,00 » est ainsi signalée) ; `removeTimeFromName` (exposée) ; « 1min75 » retiré en entier.
+- **Nom nouveau dans une série** (demande suivante) : `saveChronoSerieEditor` l'ajoute aussi à « Participants disponibles » (`addParticipantToDayList`) ; `participantEntryInfo` affiche les séries des participants ajoutés à la main (lues par le nom). Test `tests/unit/serieNewNameInDayList.test.js` ; e2e natation et a11y : 0 problème.
+- **Fichiers/modules touchés** : `src/chrono.iife.js`, `src/multisport.iife.js`, `tests/unit/swimmingTimeInName.test.js`, `tests/unit/serieNewNameInDayList.test.js`, `AGENTS.md`, `CHANGELOG.md`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅
+
 ### 2026-12-04 — Harmoniser les noms : les nombres comptent
 
 - **Contexte** : question utilisateur — « Harmoniser les noms prend-il en compte les chiffres ? » Non : « Equipe 1 » / « Equipe 2 » et « Relais 12 » / « Relais 13 » étaient proposés (cochés) à la fusion, un chiffre différent comptant comme une faute de frappe.

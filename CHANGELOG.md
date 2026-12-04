@@ -14,6 +14,12 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 ## [Unreleased]
 
 ### Corrigé
+- « 🏁 Séries automatiques » lit les temps écrits à la main (« 1min25 », « 1 min 25 », « 1m25 », « 45 sec », « 1'25 »…) comme temps d'engagement au lieu de les laisser dans le nom (« Thierry 1min25 »).
+- Un nom qui contient encore un temps est signalé « ⚠️ temps dans le nom ? » dans les Participants disponibles, et « 🔤 Harmoniser les noms » propose de le corriger partout. Relancer les séries automatiques répare aussi les noms abîmés.
+- Un nom nouveau ajouté dans une série (✏️ Éditer la série) apparaît aussi dans « Participants disponibles », avec sa série sur la ligne ; les participants ajoutés à la main affichent eux aussi leur épreuve et leur série.
+- Dès l'ajout des participants, « 🔍 À vérifier » signale un temps resté dans le nom : ligne avec un temps mais sans épreuve (distance ou nage oubliée ?) ou temps illisible, avec le nom proposé sans le temps.
+
+### Corrigé
 - « 🔤 Harmoniser les noms » ne propose plus de fusionner des noms qui ne diffèrent que par un nombre (« Équipe 1 » / « Équipe 2 », « Relais 12 » / « Relais 13 ») ; même règle pour « 🏛️ Harmoniser les clubs ».
 
 ### ☑️ Liste de réinscription
