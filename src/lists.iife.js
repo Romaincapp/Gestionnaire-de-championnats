@@ -542,7 +542,7 @@
         var groups = {};
         Object.keys(people).forEach(function(k) {
             var rec = people[k];
-            var events = {}, order = [], categories = [], divisions = [], lastDay = 0;
+            var events = {}, order = [], categories = [], divisions = [], lastDay = 0, lastDivision = null, lastMatchDay = 0;
             rec.races.forEach(function(r) {
                 lastDay = Math.max(lastDay, r.dayNumber);
                 if (r.category && categories.indexOf(r.category) < 0) categories.push(r.category);
@@ -556,11 +556,14 @@
             rec.matchDays.forEach(function(d) {
                 lastDay = Math.max(lastDay, d.dayNumber);
                 if (divisions.indexOf(d.division) < 0) divisions.push(d.division);
+                if (d.dayNumber >= lastMatchDay) { lastMatchDay = d.dayNumber; lastDivision = d.division; }
             });
             var club = rec.clubs[0] || '';
             (groups[club] = groups[club] || []).push({
                 name: rec.name,
                 club: rec.clubs.join(', '),
+                mainClub: club,
+                lastDivision: lastDivision,
                 categories: categories,
                 events: order.map(function(ek) { return events[ek]; }),
                 divisions: divisions.sort(function(a, b) { return a - b; }),
@@ -803,8 +806,12 @@
             '<div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px;">' +
             '<button type="button" class="btn btn-secondary" onclick="closeReregistrationModal()">Annuler</button>' +
             '<button type="button" class="btn btn-secondary" onclick="confirmReregistrationModal(\'csv\')" title="Une ligne par personne, colonne « Réinscrire » à cocher">📊 Excel (CSV)</button>' +
+            '<button type="button" class="btn btn-secondary" onclick="confirmReregistrationModal(\'import\')" title="Colonnes Nom, Prénom, Club, Catégorie, Épreuve (avec le meilleur temps), Division : à réimporter dans « ➕ Ajouter des participants » ou « ➕ Ajouter des joueurs »">📥 Fichier à importer</button>' +
             '<button type="button" class="btn btn-primary" onclick="confirmReregistrationModal(\'open\')">☑️ Ouvrir la liste</button>' +
-            '</div></div></div>';
+            '</div>' +
+            '<p style="color: #586566; font-size: 12px; margin: 12px 0 0;">📥 <strong>Fichier à importer</strong> : une ligne par personne et par épreuve, au format du tableau d\'ajout. ' +
+            'Marquez d\'un « x » la colonne Réinscrire des lignes à garder (ou supprimez les autres), puis importez le fichier dans « ➕ Ajouter des participants » / « ➕ Ajouter des joueurs », ou collez-le dans leur onglet 📊 Tableau. Des choix ci-dessus, seul « Regrouper par club » (ordre des lignes) vaut pour ce fichier.</p>' +
+            '</div></div>';
         document.body.appendChild(modal);
     }
     global.showReregistrationModal = showReregistrationModal;
@@ -834,11 +841,13 @@
     }
     global.closeReregistrationModal = closeReregistrationModal;
 
-    /** action = 'open' (document à imprimer) ou 'csv', avec les choix cochés. */
+    /** action = 'open' (document à imprimer), 'csv' ou 'import' (fichier à réimporter), avec les choix cochés. */
     function confirmReregistrationModal(action) {
         var opts = readReregistrationModal();
         closeReregistrationModal();
-        return action === 'csv' ? downloadListCSV('checklist', opts) : openReregistrationList(opts);
+        return action === 'csv' ? downloadListCSV('checklist', opts)
+            : action === 'import' ? downloadListCSV('import', opts)
+            : openReregistrationList(opts);
     }
     global.confirmReregistrationModal = confirmReregistrationModal;
 
@@ -1009,6 +1018,59 @@
     }
     global.buildReregistrationCSV = buildReregistrationCSV;
 
+    // Colonnes du fichier à importer : celles du tableau « ➕ Ajouter des participants »
+    // (Nom, Prénom, Club, Catégorie, Épreuve) dans le même ordre, puis Division (joueurs
+    // Matchs) et Réinscrire (à marquer d'un x : seules les lignes marquées seront importées)
+    var REREG_IMPORT_HEADER = ['Nom', 'Prénom', 'Club', 'Catégorie', 'Épreuve', 'Division', 'Réinscrire'];
+
+    // Temps d'engagement lisible par « 🏁 Séries automatiques » : « 45.20 », « 1:05.30 »
+    function entryTimeText(ms) {
+        var cs = Math.round(ms / 10);
+        var min = Math.floor(cs / 6000), sec = Math.floor((cs % 6000) / 100), cent = cs % 100;
+        var pad = function(n) { return (n < 10 ? '0' : '') + n; };
+        return (min > 0 ? min + ':' + pad(sec) : String(sec)) + '.' + pad(cent);
+    }
+
+    // Une épreuve avec une distance (« 100m Brasse ») est lue par les séries automatiques ;
+    // une autre (« Cross ») ajoutée au nom fausserait la fiche : pas reprise
+    function isEntryEvent(name) {
+        return /\b\d{2,4}\s*(?:m|m[eè]tres?)\b/i.test(String(name || ''));
+    }
+
+    /**
+     * Liste de réinscription au format d'import : [titres, ...lignes]. Une ligne par
+     * personne et par épreuve à distance (Épreuve = « 100m Brasse 1:05.30 », meilleur
+     * temps comme temps d'engagement), une seule ligne pour une personne sans épreuve.
+     * Nom / Prénom découpés comme le tableau d'ajout (splitNomPrenom). byClub : rangé par club.
+     */
+    function buildReregistrationImportRows(opts) {
+        opts = normalizeReregistrationOptions(opts);
+        var people = [];
+        buildReregistrationList().forEach(function(g) { people = people.concat(g.people); });
+        if (!opts.byClub) people.sort(function(a, b) { return a.name.localeCompare(b.name, 'fr'); });
+        var split = typeof global.splitNomPrenom === 'function' ? global.splitNomPrenom
+            : function(n) { return { nom: n, prenom: '' }; };
+        var rows = [];
+        people.forEach(function(p) {
+            var np = split(p.name);
+            var base = [np.nom, np.prenom, p.mainClub || '', p.categories[0] || ''];
+            var division = p.lastDivision ? String(p.lastDivision) : '';
+            var events = p.events.filter(function(e) { return isEntryEvent(e.name); });
+            if (!events.length) { rows.push(base.concat(['', division, ''])); return; }
+            events.forEach(function(e) {
+                rows.push(base.concat([e.name + (e.time !== null ? ' ' + entryTimeText(e.time) : ''), division, '']));
+            });
+        });
+        return rows.length ? [REREG_IMPORT_HEADER.slice()].concat(rows) : [];
+    }
+    global.buildReregistrationImportRows = buildReregistrationImportRows;
+
+    function buildReregistrationImportCSV(opts) {
+        var rows = buildReregistrationImportRows(opts);
+        return rows.length ? toCSV(rows[0], rows.slice(1)) : '';
+    }
+    global.buildReregistrationImportCSV = buildReregistrationImportCSV;
+
     function fileSlug(text) {
         return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
             .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 60);
@@ -1016,20 +1078,23 @@
 
     /**
      * Télécharge une liste en CSV : kind = 'best' | 'all' | 'sheets' (names : une ou
-     * plusieurs personnes, vide = tout le monde) | 'checklist' (names = choix de colonnes). Appelée par le menu et par le bouton
+     * plusieurs personnes, vide = tout le monde) | 'checklist' (names = choix de colonnes) | 'import'
+     * (liste de réinscription au format de l'import des joueurs / participants). Appelée par le menu et par le bouton
      * « 📊 Excel (CSV) » des documents. Retourne le nom du fichier, ou false.
      */
     function downloadListCSV(kind, names) {
         var csv = kind === 'sheets' ? buildPersonSheetsCSV(names)
             : kind === 'checklist' ? buildReregistrationCSV(names)
+            : kind === 'import' ? buildReregistrationImportCSV(names)
             : buildPerformancesCSV(kind === 'all');
         if (!csv) {
-            alert(kind === 'sheets' || kind === 'checklist' ? 'Aucun joueur ni participant pour l\'instant.' : 'Aucune performance à exporter : saisissez des temps de course ou des scores de matchs.');
+            alert(kind === 'sheets' || kind === 'checklist' || kind === 'import' ? 'Aucun joueur ni participant pour l\'instant.' : 'Aucune performance à exporter : saisissez des temps de course ou des scores de matchs.');
             return false;
         }
         var title = typeof global.rankingDocTitle === 'function' ? global.rankingDocTitle() : 'championnat';
         var what = kind === 'best' ? 'meilleures-performances' : kind === 'all' ? 'liste-par-epreuve'
             : kind === 'checklist' ? 'liste-reinscription'
+            : kind === 'import' ? 'reinscription-a-importer'
             : (names && names.length === 1 ? 'fiche-' + fileSlug(names[0]) : 'fiches-individuelles');
         var fileName = [fileSlug(title), what, new Date().toISOString().slice(0, 10)].filter(Boolean).join('-') + '.csv';
         var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });

@@ -125,7 +125,94 @@
         return parts.join(' · ');
     }
 
+
+    // ---------------------------------------------------------------
+    // TABLEAUX À IMPORTER (CSV, collage depuis un tableur)
+    // ---------------------------------------------------------------
+
+    /**
+     * Texte d'un fichier CSV ou d'un collage de tableur → lignes de cellules.
+     * Séparateur deviné sur la 1re ligne non vide : tabulation, puis « ; », puis « , ».
+     * Guillemets « "a;b" » et « "" » compris, BOM retiré, lignes vides écartées.
+     */
+    function parseDelimitedText(text) {
+        text = String(text || '').replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+        const first = text.split('\n').find(l => l.trim()) || '';
+        const sep = first.indexOf('\t') !== -1 ? '\t' : first.indexOf(';') !== -1 ? ';' : ',';
+        const rows = [];
+        let row = [], cell = '', quoted = false;
+        for (let i = 0; i < text.length; i++) {
+            const c = text[i];
+            if (quoted) {
+                if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+                else if (c === '"') quoted = false;
+                else cell += c;
+            } else if (c === '"' && cell.trim() === '') { quoted = true; cell = ''; }
+            else if (c === sep) { row.push(cell.trim()); cell = ''; }
+            else if (c === '\n') { row.push(cell.trim()); rows.push(row); row = []; cell = ''; }
+            else cell += c;
+        }
+        row.push(cell.trim());
+        rows.push(row);
+        return rows.filter(r => r.some(v => v));
+    }
+
+    // Titres de colonnes reconnus à l'import (sans casse ni accents)
+    const IMPORT_HEADER_KEYS = {
+        nom: ['nom', 'name', 'nom complet', 'nom prenom', 'joueur', 'participant', 'athlete', 'nageur'],
+        prenom: ['prenom', 'first name', 'firstname'],
+        club: ['club', 'clubs'],
+        category: ['categorie', 'categories', 'cat'],
+        event: ['epreuve', 'epreuves', 'event', 'course', 'nage'],
+        division: ['division', 'div', 'divisions'],
+        keep: ['reinscrire', 'a reinscrire', 'inscrire', 'inscrit', 'ok', 'x', '✓']
+    };
+
+    function headerKey(text) {
+        const t = String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+            .toLowerCase().replace(/\(.*\)/g, '').replace(/[^a-z0-9✓ ]+/g, ' ').replace(/\s+/g, ' ').trim();
+        return Object.keys(IMPORT_HEADER_KEYS).find(k => IMPORT_HEADER_KEYS[k].includes(t)) || null;
+    }
+
+    /**
+     * Ligne de titres (« Nom ; Prénom ; Club ; … ») → sens de chaque colonne
+     * (nom, prenom, club, category, event, division, keep, ou null si inconnu),
+     * ou null si ce n'est pas une ligne de titres (il faut « Nom » et un 2e titre connu).
+     */
+    function readImportHeader(cells) {
+        const keys = (cells || []).map(headerKey);
+        const known = keys.filter(Boolean);
+        return keys.includes('nom') && known.length >= 2 ? keys : null;
+    }
+
+    /**
+     * Lignes d'un tableau dont la 1re est une ligne de titres → [{ nom, prenom, club,
+     * category, event, division }] ; null sans ligne de titres. Colonne « Réinscrire »
+     * (liste de réinscription) : si au moins une ligne y est marquée, seules les lignes
+     * marquées sont gardées.
+     */
+    function importRowsFromTable(rows) {
+        if (!rows || !rows.length) return null;
+        const keys = readImportHeader(rows[0]);
+        if (!keys) return null;
+        let out = rows.slice(1).map(cells => {
+            const v = { nom: '', prenom: '', club: '', category: '', event: '', division: '', keep: '' };
+            keys.forEach((k, j) => {
+                const val = String(cells[j] || '').trim();
+                if (!k || !val) return;
+                if (k === 'nom' || k === 'prenom') v[k] = v[k] ? v[k] + ' ' + val : val;
+                else if (!v[k]) v[k] = val;
+            });
+            return v;
+        }).filter(v => v.nom || v.prenom);
+        if (out.some(v => v.keep)) out = out.filter(v => v.keep);
+        return out;
+    }
+
     // Exposer sur window
+    global.parseDelimitedText = parseDelimitedText;
+    global.readImportHeader = readImportHeader;
+    global.importRowsFromTable = importRowsFromTable;
     global.rankingPrintCSS = rankingPrintCSS;
     global.championshipSummaryText = championshipSummaryText;
     global.formatProperName = formatProperName;

@@ -33,6 +33,13 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-04 — Liste de réinscription : fichier à réimporter
+
+- **Contexte** : demande utilisateur — la liste de réinscription était faite pour être recopiée à la main ; il fallait un format que l'import des joueurs / participants comprend.
+- **Fait** : `src/lists.iife.js` : bouton « 📥 Fichier à importer » dans la fenêtre de la liste (`buildReregistrationImportRows` / `buildReregistrationImportCSV`, `downloadListCSV('import')`) — colonnes du tableau d'ajout (Nom, Prénom, Club, Catégorie, Épreuve) puis Division et Réinscrire ; une ligne par personne et par épreuve à distance, meilleur temps comme engagement (« 100m Brasse 1:05.30 »). `src/utils.iife.js` : `parseDelimitedText`, `readImportHeader`, `importRowsFromTable` (titres reconnus sans casse ni accents ; colonne Réinscrire marquée = seules ces lignes). `src/multisport.iife.js` : collage avec titres dans le 📊 Tableau, lien « 📁 ou importer un fichier CSV » (`loadBulkParticipantsText`, `importBulkParticipantsFile`), rempli dans le tableau pour vérification. `src/players.iife.js` : collage avec titres (`fillPlayerGridFromImport`), fichier CSV avec titres (club et division repris, une personne une fois). Test `tests/unit/reregistrationImport.test.js` ; a11y et contraste : 0 défaut.
+- **Fichiers/modules touchés** : `src/lists.iife.js`, `src/utils.iife.js`, `src/multisport.iife.js`, `src/players.iife.js`, `index.html`, `tests/unit/reregistrationImport.test.js`, `AGENTS.md`, `CHANGELOG.md`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅
+
 ### 2026-12-04 — Séries automatiques : temps écrits à la main, noms avec un temps signalés
 
 - **Contexte** : demande utilisateur — des noms comme « Thierry 1min25 » apparaissaient : le temps n'était pas reconnu et restait dans le nom.
