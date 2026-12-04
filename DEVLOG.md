@@ -33,6 +33,13 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-04 — ✏️ Participant : nom déjà pris, « enregistrer quand même »
+
+- **Contexte** : demande utilisateur — renommer « Henri Marc 0 » en « Henri Marc » était refusé (« Un participant porte déjà ce nom ») sans possibilité de passer outre.
+- **Fait** : `saveParticipantInfo` (`src/multisport.iife.js`) demande confirmation (nom, club et dossard de l'autre participant, avertissement : même nom = une seule personne dans les séries et classements) au lieu de refuser ; Annuler ne change rien. Tests mis à jour dans `tests/unit/participantClubUpdate.test.js`.
+- **Fichiers/modules touchés** : `src/multisport.iife.js`, `tests/unit/participantClubUpdate.test.js`, `CHANGELOG.md`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md — (aucune fonction exposée changée)
+
 ### 2026-12-04 — Liste de réinscription : fichier à réimporter
 
 - **Contexte** : demande utilisateur — la liste de réinscription était faite pour être recopiée à la main ; il fallait un format que l'import des joueurs / participants comprend.

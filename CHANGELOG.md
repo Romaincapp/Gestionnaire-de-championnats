@@ -13,6 +13,9 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### Modifié
+- ✏️ d'un participant : un nom déjà porté par un autre participant n'est plus refusé ; l'app demande « Enregistrer quand même ? » (homonyme ou même personne encodée deux fois).
+
 ### Ajouté
 - Liste de réinscription : bouton « 📥 Fichier à importer » — un fichier Excel (CSV) au format du tableau d'ajout (Nom, Prénom, Club, Catégorie, Épreuve avec le meilleur temps, Division). Marquez d'un « x » la colonne Réinscrire des lignes à garder, puis importez-le dans « ➕ Ajouter des participants » (nouveau lien « 📁 ou importer un fichier CSV ») ou « ➕ Ajouter des joueurs », ou collez-le dans leur onglet 📊 Tableau : les colonnes sont reconnues par leur titre.
 

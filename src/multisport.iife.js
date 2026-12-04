@@ -1193,9 +1193,17 @@
         var newName = toTitleCase(nameEl.value.trim());
         if (!newName) { showNotification('Le nom ne peut pas être vide', 'warning'); return; }
 
+        // Nom déjà porté par un autre participant : on prévient, mais on laisse enregistrer
+        // (homonyme, ou même personne encodée deux fois)
         if (nameTakenByOther(chronoData.participants, participantId, p.name, newName)) {
-            showNotification('Un participant porte déjà ce nom', 'warning');
-            return;
+            var other = chronoData.participants.find(function(x) { return x.id !== participantId && sameName(x.name, newName); });
+            var details = [other.club, other.bib != null && other.bib !== '' ? 'dossard ' + other.bib : ''].filter(Boolean).join(', ');
+            if (!confirm('Un autre participant porte déjà ce nom : « ' + other.name + ' »' + (details ? ' (' + details + ')' : '') + '.\n\n' +
+                'Enregistrer quand même ? Les deux lignes porteront le même nom : dans les séries et les classements, ' +
+                'elles seront comptées comme une seule personne.')) {
+                showNotification('Un participant porte déjà ce nom : rien n\'a été modifié', 'warning');
+                return;
+            }
         }
 
         var newBib = (bibEl && bibEl.value !== '') ? parseInt(bibEl.value, 10) : p.bib;
