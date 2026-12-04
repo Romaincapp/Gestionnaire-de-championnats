@@ -14,6 +14,10 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 ## [Unreleased]
 
 ### Corrigé
+- « 🏁 Séries automatiques » lit les temps écrits à la main (« 1min25 », « 1 min 25 », « 1m25 », « 45 sec », « 1'25 »…) comme temps d'engagement au lieu de les laisser dans le nom (« Thierry 1min25 »).
+- Un nom qui contient encore un temps est signalé « ⚠️ temps dans le nom ? » dans les Participants disponibles, et « 🔤 Harmoniser les noms » propose de le corriger partout. Relancer les séries automatiques répare aussi les noms abîmés.
+
+### Corrigé
 - « 🔤 Harmoniser les noms » ne propose plus de fusionner des noms qui ne diffèrent que par un nombre (« Équipe 1 » / « Équipe 2 », « Relais 12 » / « Relais 13 ») ; même règle pour « 🏛️ Harmoniser les clubs ».
 
 ### ☑️ Liste de réinscription

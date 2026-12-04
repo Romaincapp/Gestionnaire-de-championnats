@@ -2696,7 +2696,23 @@ function parseSwimmingTime(text) {
     // Nettoyer espaces dans les temps comme "00: 45,00"
     text = text.replace(/:\s+/g, ':');
 
+    var UNIT_S = '(?:s|sec|secs|secondes?)';
     var patterns = [
+        // 1min25, 1 min 25, 1mn25, 1min 25s, 1min25,30, 1 min 25 sec, 1min (minutes écrites en toutes lettres)
+        { r: new RegExp('(?<![\\d:.,])(\\d{1,2})\\s*(?:min|mn)\\b\\.?(?:\\s*(\\d{1,2})(?:\\s*(?:[,.]|' + UNIT_S + '\\b)\\s*(\\d{1,2}))?(?:\\s*' + UNIT_S + '\\b\\.?)?)?(?!\\d)', 'i'), fn: function(m) {
+            var sec = m[2] ? +m[2] : 0;
+            if (sec > 59) return null;
+            return (+m[1]) * 60000 + sec * 1000 + (m[3] ? swimFracToMs(m[3]) : 0);
+        }},
+        // 1m25, 1m 25s, 1m25,30 (minute d'un seul chiffre : « 50m » reste une distance)
+        { r: new RegExp('(?<![\\d:.,])(\\d)\\s?m\\s?(\\d{2})(?:\\s*(?:[,.]|s\\b)\\s*(\\d{1,2}))?(?:\\s*' + UNIT_S + '\\b)?(?![\\d:])', 'i'), fn: function(m) {
+            if (+m[2] > 59) return null;
+            return (+m[1]) * 60000 + (+m[2]) * 1000 + (m[3] ? swimFracToMs(m[3]) : 0);
+        }},
+        // 45s, 45 sec, 32,50 s, 32.5 secondes (secondes seules, avec l'unité)
+        { r: new RegExp('(?<![\\d:.,\'’])(\\d{1,3})(?:\\s*[,.]\\s*(\\d{1,2}))?\\s*' + UNIT_S + '\\b', 'i'), fn: function(m) {
+            return (+m[1]) * 1000 + (m[2] ? swimFracToMs(m[2]) : 0);
+        }},
         // 0:00:35,493 ou 0:01:10,000 (H:MM:SS,ms)
         { r: /(\d{1,2}):(\d{1,2}):(\d{2})[,.](\d{1,3})/, fn: function(m) {
             var h = +m[1], min = +m[2], sec = +m[3], frac = m[4];
@@ -2732,9 +2748,18 @@ function parseSwimmingTime(text) {
         { r: /(\d{1,2})['’](\d{2})(?:"|''|’’|″)(\d{1,2})/, fn: function(m) {
             return (+m[1]) * 60000 + (+m[2]) * 1000 + swimFracToMs(m[3]);
         }},
+        // 1'25 ou 1'25'' (M'SS sans centièmes)
+        { r: /(?<!\d)(\d{1,2})['’](\d{2})(?!\d)(?:\s*(?:"|''|’’|″))?/, fn: function(m) {
+            if (+m[2] > 59) return null;
+            return (+m[1]) * 60000 + (+m[2]) * 1000;
+        }},
         // 32"50 ou 32''50 (SS"cc)
         { r: /(\d{1,2})(?:"|''|’’|″)(\d{1,2})/, fn: function(m) {
             return (+m[1]) * 1000 + swimFracToMs(m[2]);
+        }},
+        // 45" ou 45'' (SS sans centièmes)
+        { r: /(?<![\d'’])(\d{1,2})(?:"|''|’’|″)(?!\d)/, fn: function(m) {
+            return (+m[1]) * 1000;
         }},
         // 0:45 ou 1:05 (M:SS sans centièmes)
         { r: /(?<![\d:])(\d{1,2}):(\d{2})(?![\d:.,])/, fn: function(m) {
@@ -2749,11 +2774,28 @@ function parseSwimmingTime(text) {
     for (var i = 0; i < patterns.length; i++) {
         var match = text.match(patterns[i].r);
         if (match) {
-            return { timeMs: patterns[i].fn(match), timeStr: match[0] };
+            var ms = patterns[i].fn(match);
+            if (ms === null) continue; // « 1min75 » : pas un temps
+            return { timeMs: ms, timeStr: match[0] };
         }
     }
     return { timeMs: 0, timeStr: '' };
 }
+
+/**
+ * Temps resté collé dans un nom de nageur (« Thierry 1min25 », « Léa 0:45 », « Tom 32"50 ») :
+ * le texte trouvé, ou '' si le nom n'en contient pas. Un simple numéro (« Équipe 1 »,
+ * « Nageur 12 ») n'en est pas un. Sert à signaler les noms abîmés par une ligne mal lue.
+ */
+function swimmingNameTimeResidue(name) {
+    if (!name) return '';
+    var text = String(name).replace(/([a-zéèêàùç])(\d)/gi, '$1 $2');
+    var t = parseSwimmingTime(text);
+    if (t.timeStr) return t.timeStr.trim();
+    var m = text.match(/\d+\s*(?:min|mn|sec|secs|s)\b|\d+\s*['’"″]|\d{1,2}\s*[:.,]\s*\d{1,3}/i);
+    return m ? m[0].trim() : '';
+}
+window.swimmingNameTimeResidue = swimmingNameTimeResidue;
 
 // Occurrences de nages en mots entiers ({start, end, text}) ; à défaut, en
 // sous-chaînes (tolérance historique pour les saisies collées)
@@ -3548,8 +3590,11 @@ function applySwimmingCorrections(chronoData, entries) {
         var p = entry && entry.rawName ? byRaw[entry.rawName] : null;
         if (!p) return;
         var before = [entry.swimmerName, entry.club, entry.category].join('|');
-        // « Nageur 12 » : nom de repli d'une ligne sans nom, pas une correction
-        if (p.name && !/^Nageur \d+$/.test(p.name)) entry.swimmerName = p.name;
+        // « Nageur 12 » : nom de repli d'une ligne sans nom, pas une correction ;
+        // « Thierry 1min25 » : temps mal lu par une version précédente, la nouvelle lecture
+        // (nom sans temps) l'emporte
+        var damaged = swimmingNameTimeResidue(p.name) && !swimmingNameTimeResidue(entry.swimmerName);
+        if (p.name && !/^Nageur \d+$/.test(p.name) && !damaged) entry.swimmerName = p.name;
         entry.club = p.club || '';
         entry.category = p.category || '';
         if ([entry.swimmerName, entry.club, entry.category].join('|') !== before) changed++;

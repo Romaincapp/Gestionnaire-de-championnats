@@ -531,6 +531,7 @@
             // Après « 🏁 Séries automatiques » : une fiche par inscription. Infos de chaque
             // fiche (épreuve, engagement, série, couloir) et lignes non placées en tête.
             var placement = buildParticipantPlacement(chronoData);
+            var timeInNameReason = function(p) { return participantTimeInNameReason(p); };
             var generated = participants.some(function(p) { return p.swimImport; });
             var unplacedReason = function(p) {
                 if (!generated || p.swimImport || placement.byName[String(p.name || '').toLowerCase()]) return '';
@@ -539,8 +540,9 @@
                 }
                 return 'Non placée : aucune épreuve ne correspond (ou ajouté après la génération) — « ⋯ » puis « Ajouter à une série »';
             };
-            var ordered = participants.map(function(p) { return { p: p, unplaced: unplacedReason(p) }; });
-            ordered.sort(function(a, b) { return (b.unplaced ? 1 : 0) - (a.unplaced ? 1 : 0); }); // stable
+            var ordered = participants.map(function(p) { return { p: p, unplaced: unplacedReason(p), timeInName: timeInNameReason(p) }; });
+            var warns = function(it) { return it.unplaced || it.timeInName ? 1 : 0; };
+            ordered.sort(function(a, b) { return warns(b) - warns(a); }); // stable
             var anyInfo = false;
             var rowsHtml = ordered.map(function(item) {
                 var p = item.p;
@@ -550,12 +552,15 @@
             }).map(function(r, index) {
                 var p = r.item.p;
                 var name = escapeLaneHtml(p.name || '');
-                var row = '<tr id="participant-row-' + dayNumber + '-' + p.id + '" data-name="' + name + '" data-order="' + index + '"' + (r.item.unplaced ? ' class="pt-warning"' : '') + '>';
+                var row = '<tr id="participant-row-' + dayNumber + '-' + p.id + '" data-name="' + name + '" data-order="' + index + '"' + (r.item.unplaced || r.item.timeInName ? ' class="pt-warning"' : '') + '>';
                 row += '<td class="pt-select"><input type="checkbox" class="participant-check-' + dayNumber + '" value="' + p.id + '" aria-label="Sélectionner ' + name + '" onchange="onPlayerRowSelect(this)"></td>';
                 row += '<td class="pt-bib" data-col="bib">' + (p.bib != null ? escapeLaneHtml(p.bib) : '<span class="pt-muted">—</span>') + '</td>';
                 row += '<td class="pt-name pt-plain"><span' + (p.swimRaw ? ' title="' + escapeLaneHtml('Ligne d\'origine : ' + p.swimRaw) + '"' : '') + '>' + name + '</span>';
                 if (r.item.unplaced) {
                     row += ' <span class="participant-unplaced pt-badge" title="' + escapeLaneHtml(r.item.unplaced) + '">⚠️ non placée</span>';
+                }
+                if (r.item.timeInName) {
+                    row += ' <span class="participant-time-in-name pt-badge" title="' + escapeLaneHtml(r.item.timeInName) + '">⚠️ temps dans le nom ?</span>';
                 }
                 row += '</td>';
                 row += '<td class="pt-club" data-col="club">' + (p.club ? escapeLaneHtml(p.club) : '<span class="pt-muted">—</span>') + '</td>';
@@ -690,6 +695,20 @@
     // Ligne d'infos d'une fiche générée par « 🏁 Séries automatiques » :
     // « 🎯 50m libre · ⏱ 32,50s · Série 1, couloir 4 ». La série et le couloir sont lus
     // en direct (restent justes après un déplacement). '' pour une autre fiche.
+    /**
+     * Raison à afficher si le nom d'un participant contient encore un temps (« Thierry 1min25 » :
+     * ligne mal lue par « 🏁 Séries automatiques »), sinon ''. Une ligne brute encore à répartir
+     * (« Thierry 50m Brasse 1min25 », avec sa distance) n'est pas signalée : son temps est normal.
+     */
+    function participantTimeInNameReason(p) {
+        if (!p || !p.name || typeof global.swimmingNameTimeResidue !== 'function') return '';
+        var residue = global.swimmingNameTimeResidue(p.name);
+        if (!residue) return '';
+        if (!p.swimImport && typeof global.parseSwimmingEntry === 'function' && global.parseSwimmingEntry(p.name)) return '';
+        return '« ' + residue + ' » ressemble à un temps resté dans le nom. Relancez « 🏁 Séries automatiques » (le temps sera lu comme engagement) ou corrigez le nom avec ✏️ Modifier';
+    }
+    global.participantTimeInNameReason = participantTimeInNameReason;
+
     function participantEntryInfo(p, chronoData, placement) {
         if (!p.swimImport || p.swimEventId == null) return '';
         var evt = (chronoData.events || []).find(function(e) { return e.id === p.swimEventId; });
@@ -4267,15 +4286,62 @@
     }
     global.normalizeAllNamesCase = normalizeAllNamesCase;
 
+    /**
+     * Noms qui contiennent encore un temps (« Thierry 1min25 » : ligne mal lue par
+     * « 🏁 Séries automatiques ») → [{ name, count, residue, suggestion }], suggestion =
+     * nom sans le temps. Les lignes brutes encore à répartir (avec une distance) sont ignorées.
+     */
+    function findNamesWithTime(names) {
+        if (typeof global.swimmingNameTimeResidue !== 'function') return [];
+        var out = [];
+        (names || []).forEach(function(item) {
+            var residue = global.swimmingNameTimeResidue(item.name);
+            if (!residue) return;
+            if (typeof global.parseSwimmingEntry === 'function' && global.parseSwimmingEntry(item.name)) return;
+            var text = String(item.name).replace(/([a-zéèêàùç])(\d)/gi, '$1 $2');
+            for (var i = 0; i < 3; i++) {
+                var r = global.swimmingNameTimeResidue(text);
+                if (!r) break;
+                var at = text.indexOf(r);
+                if (at < 0) break;
+                text = text.slice(0, at) + ' ' + text.slice(at + r.length);
+            }
+            var suggestion = text.replace(/(^|\s)[-–—|;\/:,."'’″]+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+            if (!suggestion || suggestion === item.name) return;
+            out.push({ name: item.name, count: item.count, residue: residue, suggestion: suggestion });
+        });
+        return out.sort(function(a, b) { return a.name.localeCompare(b.name, 'fr'); });
+    }
+    global.findNamesWithTime = findNamesWithTime;
+
     function showNameHarmonizationModal() {
         if (document.getElementById('nameHarmonizationModal')) return;
-        var groups = groupSimilarNames(collectAllNames());
+        var allNames = collectAllNames();
+        var timeFixes = findNamesWithTime(allNames);
+        var groups = groupSimilarNames(allNames);
 
-        var body;
+        var body = '';
+        if (timeFixes.length) {
+            body += '<h4 style="margin:6px 0 6px;">⏱️ Temps resté dans le nom (' + timeFixes.length + ')</h4>' +
+                '<p style="color:#586566; font-size:13px; margin:0 0 8px;">Ces noms contiennent un temps (ligne mal lue par « 🏁 Séries automatiques »). Corrige le nom proposé si besoin ; il sera appliqué dans toutes les journées. Pour récupérer le temps comme engagement, relance ensuite « 🏁 Séries automatiques ».</p>';
+            timeFixes.forEach(function(f, ti) {
+                var esc = function(v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
+                body += '<div style="border:1px solid #e0e0e0; border-radius:8px; padding:10px 12px; margin:8px 0; background:#fffaf0;">';
+                body += '<label style="display:flex; align-items:center; gap:8px; margin-bottom:6px; font-weight:600; color:#2c3e50;">' +
+                    '<input type="checkbox" class="harmo-time-check" data-time="' + ti + '" checked> ' + esc(f.name) +
+                    ' <span style="font-weight:normal; color:#586566; font-size:12px;">(temps « ' + esc(f.residue) + ' »)</span></label>';
+                body += '<label for="harmo-time-name-' + ti + '" style="font-size:12px; color:#34495e;">Nom corrigé :</label>';
+                body += '<input type="text" id="harmo-time-name-' + ti + '" class="harmo-time-name" data-time="' + ti + '" value="' + esc(f.suggestion) + '" style="width:100%; padding:8px; border:1px solid #8b5700; border-radius:5px; margin-top:4px; box-sizing:border-box;">';
+                body += '<input type="hidden" class="harmo-time-old" data-time="' + ti + '" value="' + esc(f.name) + '">';
+                body += '</div>';
+            });
+        }
         if (groups.length === 0) {
-            body = '<p style="color:#586566; text-align:center; padding:20px;">✅ Aucune similitude détectée. Les noms semblent déjà harmonisés.</p>';
+            body += timeFixes.length ? '<h4 style="margin:14px 0 6px;">🔤 Noms similaires</h4><p style="color:#586566; font-size:13px;">✅ Aucune similitude détectée.</p>'
+                : '<p style="color:#586566; text-align:center; padding:20px;">✅ Aucune similitude détectée. Les noms semblent déjà harmonisés.</p>';
         } else {
-            body = '<p style="color:#586566; font-size:13px;">' + groups.length + ' groupe(s) de noms similaires détecté(s). Choisis le nom final, décoche ce que tu veux ignorer, puis applique.</p>';
+            if (timeFixes.length) body += '<h4 style="margin:14px 0 6px;">🔤 Noms similaires</h4>';
+            body += '<p style="color:#586566; font-size:13px;">' + groups.length + ' groupe(s) de noms similaires détecté(s). Choisis le nom final, décoche ce que tu veux ignorer, puis applique.</p>';
             groups.forEach(function(g, gi) {
                 var distinct = {};
                 g.members.forEach(function(m) { distinct[m.name] = (distinct[m.name] || 0) + m.count; });
@@ -4302,7 +4368,7 @@
             body +
             '<div style="display:flex; gap:10px; justify-content:flex-end; margin-top:18px;">' +
             '<button onclick="closeNameHarmonizationModal()" class="btn btn-secondary">Fermer</button>' +
-            (groups.length ? '<button onclick="applyNameHarmonization()" class="btn btn-primary" style="background:#8e44ad;">Appliquer</button>' : '') +
+            (groups.length || timeFixes.length ? '<button onclick="applyNameHarmonization()" class="btn btn-primary" style="background:#8e44ad;">Appliquer</button>' : '') +
             '</div></div></div>';
         document.body.appendChild(modal);
     }
@@ -4315,8 +4381,17 @@
     global.closeNameHarmonizationModal = closeNameHarmonizationModal;
 
     function applyNameHarmonization() {
-        var checks = document.querySelectorAll('.harmo-group-check');
         var renamed = 0;
+        // D'abord les temps restés dans le nom, pour que les groupes s'appliquent aux noms propres
+        document.querySelectorAll('.harmo-time-check').forEach(function(ch) {
+            if (!ch.checked) return;
+            var ti = ch.getAttribute('data-time');
+            var oldEl = document.querySelector('.harmo-time-old[data-time="' + ti + '"]');
+            var newEl = document.querySelector('.harmo-time-name[data-time="' + ti + '"]');
+            var newName = newEl ? newEl.value.trim() : '';
+            if (oldEl && newName && newName !== oldEl.value) renamed += renameNameEverywhere(oldEl.value, newName) || 1;
+        });
+        var checks = document.querySelectorAll('.harmo-group-check');
         checks.forEach(function(ch) {
             if (!ch.checked) return;
             var gi = ch.getAttribute('data-group');
