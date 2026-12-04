@@ -123,11 +123,22 @@ describe('✏️ nageur inscrit dans plusieurs épreuves', () => {
         expect(dos().participants[0].name).toBe('Anne Martin-Dupont');
     });
 
-    test('renommer vers le nom d\'un AUTRE nageur : toujours refusé', () => {
+    test('renommer vers le nom d\'un AUTRE nageur : on demande ; « Annuler » ne change rien', () => {
+        window.confirm = jest.fn(() => false);
         editWithPencil(2, { name: 'Anne Martin' });
+        expect(window.confirm).toHaveBeenCalledTimes(1);
+        expect(window.confirm.mock.calls[0][0]).toMatch(/porte déjà ce nom : « Anne Martin »/);
         expect(lastNotification()).toContain('porte déjà ce nom');
         expect(cd().participants.find(p => p.id === 2).name).toBe('Bob Durand');
         expect(brasse().participants[1].name).toBe('Bob Durand');
+    });
+
+    test('renommer vers le nom d\'un AUTRE nageur : « OK » enregistre quand même (homonyme)', () => {
+        window.confirm = jest.fn(() => true);
+        editWithPencil(2, { name: 'Anne Martin' });
+        expect(cd().participants.find(p => p.id === 2).name).toBe('Anne Martin');
+        expect(brasse().participants[1].name).toBe('Anne Martin');
+        expect(cd().participants.filter(p => p.name === 'Anne Martin')).toHaveLength(3);
     });
 
     test('cache de course : mis à jour pour cette journée seulement', () => {

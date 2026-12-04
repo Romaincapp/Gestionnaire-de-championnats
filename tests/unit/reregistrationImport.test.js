@@ -124,7 +124,9 @@ describe('relecture par « ➕ Ajouter des joueurs »', () => {
             'Roux;Tom;TT Ciney;;;2;x\r\nMartin;Léa;CN Namur;;100m Brasse 1:05.30;;x\r\nMartin;Léa;CN Namur;;50m Libre 31.50;;x\r\nDiaz;Ana;;;;2;\r\n';
         const input = { files: [new File([csv], 'reinscription.csv', { type: 'text/csv' })], value: 'x' };
         handleFileInputForDay(5, { target: input });
-        await new Promise(r => setTimeout(r, 50));
+        // FileReader est asynchrone (plus lent en CI) : attendre l'ajout ou le panneau « À vérifier »
+        const added = () => document.getElementById('apm-review') || championship.days[5].players[2].length;
+        for (let i = 0; i < 100 && !added(); i++) await new Promise(r => setTimeout(r, 20));
         if (document.getElementById('apm-review')) confirmPlayerReview();
         const day = championship.days[5].players;
         expect(day[2].map(p => [p.name, p.club])).toEqual([['Roux Tom', 'TT Ciney']]);
