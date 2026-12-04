@@ -117,3 +117,55 @@ describe('journée natation', () => {
         return cd().participants.map(p => ({ name: p.name, count: 1 }));
     }
 });
+
+describe('contrôle à l\'ajout des participants (« 🔍 À vérifier »)', () => {
+    beforeEach(() => {
+        championship.config = { numberOfDivisions: 1, numberOfCourts: 1 };
+        championship.days = { 1: { dayType: 'chrono', players: {}, matches: {}, chronoData: { events: [], series: [], participants: [] } } };
+    });
+    const timeSuggestions = (r) => r.suggestions.filter(s => s.kind === 'time');
+
+    test('ligne sans épreuve avec un temps : signalée (décochée : distance sans doute oubliée), nom proposé sans le temps', () => {
+        const entries = [{ name: 'Thierry 1min25', club: '' }, { name: 'Anne Martin', club: '' }];
+        const r = analyzeNewParticipants(entries);
+        const [t] = timeSuggestions(r);
+        expect(timeSuggestions(r)).toHaveLength(1);
+        expect(t).toMatchObject({ from: 'Thierry 1min25', to: 'Thierry', checked: false, indexes: [0] });
+        expect(t.reason).toMatch(/sans épreuve/);
+        expect(applyParticipantSuggestions(r.entries, r.suggestions, [t.id])[0].name).toBe('Thierry');
+        // Décochée : ligne gardée telle quelle
+        expect(applyParticipantSuggestions(r.entries, r.suggestions, [])[0].name).toBe('Thierry 1min25');
+    });
+
+    test('ligne de natation dont le temps est lu : rien à signaler', () => {
+        const r = analyzeNewParticipants([{ name: 'Thierry 50m brasse 1min25', club: '' }, { name: 'Léa Petit 25m dos 45 sec', club: '' }]);
+        expect(timeSuggestions(r)).toEqual([]);
+    });
+
+    test('ligne de natation avec un temps illisible : signalée, le reste de la ligne gardé', () => {
+        const r = analyzeNewParticipants([{ name: 'Thierry 1min75 50m brasse', club: '' }]);
+        const [t] = timeSuggestions(r);
+        expect(t.reason).toMatch(/non compris/);
+        expect(t.checked).toBe(true);
+        const fixed = applyParticipantSuggestions(r.entries, r.suggestions, [t.id])[0].name;
+        expect(fixed).toMatch(/^Thierry .*50m brasse$/);
+        expect(swimmingNameTimeResidue(parseSwimmingEntry(fixed).swimmerName)).toBe('');
+    });
+
+    test('simple numéro dans un nom : pas signalé', () => {
+        expect(timeSuggestions(analyzeNewParticipants([{ name: 'Equipe 1', club: '' }, { name: 'Relais 12', club: '' }]))).toEqual([]);
+    });
+
+    test('dans la fenêtre : le panneau « À vérifier » s\'ouvre avant l\'ajout', () => {
+        document.body.innerHTML = '';
+        showAddParticipantManualModal(1);
+        setBulkParticipantsMode(1, 'list');
+        document.getElementById('bulk-participants-1').value = 'Thierry 1min25\nAnne Martin';
+        saveBulkParticipantsForDay(1);
+        expect(championship.days[1].chronoData.participants).toHaveLength(0);
+        expect(document.getElementById('bulk-review-1').textContent).toContain('« Thierry 1min25 » → « Thierry »');
+        document.querySelector('#bulk-review-1 .bulk-review-check').checked = true;
+        confirmBulkReview(1);
+        expect(championship.days[1].chronoData.participants.map(p => p.name).sort()).toEqual(['Anne Martin', 'Thierry']);
+    });
+});

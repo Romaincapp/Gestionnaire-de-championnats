@@ -1761,9 +1761,28 @@
             var info = bulkLinePerson(e);
             var person = info.person;
 
+            // 0. Temps resté dans le nom : ligne sans épreuve (« Thierry 1min25 ») ou temps
+            // que la lecture n'a pas compris. Une ligne de natation illisible (distance mais
+            // pas de nom lu) est laissée aux « Séries automatiques » (« ⚠️ non placée »).
+            var looksSwim = /\b\d{2,4}\s*(?:m[eè]tres?|m)\b/i.test(e.name);
+            var residue = (info.swim || !looksSwim) && typeof global.swimmingNameTimeResidue === 'function'
+                ? global.swimmingNameTimeResidue(person) : '';
+            if (residue) {
+                var cleaned = removeTimeFromName(person);
+                if (cleaned && cleaned !== person) {
+                    suggest({ index: i, kind: 'time', from: person, to: cleaned,
+                        label: '« ' + person + ' » → « ' + cleaned + ' »',
+                        reason: info.swim ? 'temps « ' + residue + ' » non compris, resté dans le nom'
+                            : 'temps « ' + residue + ' » sans épreuve : distance ou nage oubliée ? (« ← Modifier la saisie » pour compléter)',
+                        // Sans épreuve : le temps sert sans doute (distance à ajouter), pas retiré d'office
+                        checked: !!info.swim });
+                    person = cleaned;
+                }
+            }
+
             // 2. Club connu collé au nom (« Dupont Jean Boulaie »), ligne sans club
             // (pas sur une ligne avec des chiffres : temps, épreuve mal lue)
-            if (!e.club && !info.swim && !/\d/.test(person)) {
+            if (!e.club && !info.swim && !/\d/.test(info.person)) {
                 var words = person.split(/\s+/).filter(Boolean);
                 var t = words.map(function(w) { return clubTokens(w).join(' '); });
                 var same = function(a, b) { return a.length === b.length && a.every(function(x, j) { return x === b[j]; }); };
@@ -1849,6 +1868,12 @@
         } else if (s.kind === 'split') {
             e.name = s.to;
             if (!e.club) e.club = s.club;
+        } else if (s.kind === 'time') {
+            var ti = bulkLinePerson(e);
+            // Ligne de natation : nom remplacé dans la ligne ; si le nom lu n'y figure pas
+            // tel quel (espaces ajoutés à la lecture), temps retiré de la ligne entière
+            var cleanedLine = ti.swim ? (replacePersonInLine(e.name, ti.person, s.to) || removeTimeFromName(e.name)) : s.to;
+            if (cleanedLine) e.name = cleanedLine;
         } else if (s.kind === 'name') {
             var info = bulkLinePerson(e);
             var renamed = info.swim ? replacePersonInLine(e.name, info.person, s.to) : s.to;
@@ -4291,6 +4316,21 @@
      * « 🏁 Séries automatiques ») → [{ name, count, residue, suggestion }], suggestion =
      * nom sans le temps. Les lignes brutes encore à répartir (avec une distance) sont ignorées.
      */
+    // « Thierry 1min25 » → « Thierry » (temps et séparateurs isolés retirés)
+    function removeTimeFromName(name) {
+        if (typeof global.swimmingNameTimeResidue !== 'function') return String(name || '');
+        var text = String(name || '').replace(/([a-zéèêàùç])(\d)/gi, '$1 $2');
+        for (var i = 0; i < 3; i++) {
+            var r = global.swimmingNameTimeResidue(text);
+            if (!r) break;
+            var at = text.indexOf(r);
+            if (at < 0) break;
+            text = text.slice(0, at) + ' ' + text.slice(at + r.length);
+        }
+        return text.replace(/(^|\s)[-–—|;\/:,."'’″]+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    global.removeTimeFromName = removeTimeFromName;
+
     function findNamesWithTime(names) {
         if (typeof global.swimmingNameTimeResidue !== 'function') return [];
         var out = [];
@@ -4298,15 +4338,7 @@
             var residue = global.swimmingNameTimeResidue(item.name);
             if (!residue) return;
             if (typeof global.parseSwimmingEntry === 'function' && global.parseSwimmingEntry(item.name)) return;
-            var text = String(item.name).replace(/([a-zéèêàùç])(\d)/gi, '$1 $2');
-            for (var i = 0; i < 3; i++) {
-                var r = global.swimmingNameTimeResidue(text);
-                if (!r) break;
-                var at = text.indexOf(r);
-                if (at < 0) break;
-                text = text.slice(0, at) + ' ' + text.slice(at + r.length);
-            }
-            var suggestion = text.replace(/(^|\s)[-–—|;\/:,."'’″]+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+            var suggestion = removeTimeFromName(item.name);
             if (!suggestion || suggestion === item.name) return;
             out.push({ name: item.name, count: item.count, residue: residue, suggestion: suggestion });
         });

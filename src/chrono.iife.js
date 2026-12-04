@@ -2792,7 +2792,8 @@ function swimmingNameTimeResidue(name) {
     var text = String(name).replace(/([a-zéèêàùç])(\d)/gi, '$1 $2');
     var t = parseSwimmingTime(text);
     if (t.timeStr) return t.timeStr.trim();
-    var m = text.match(/\d+\s*(?:min|mn|sec|secs|s)\b|\d+\s*['’"″]|\d{1,2}\s*[:.,]\s*\d{1,3}/i);
+    // Temps mal écrit (« 1min75 ») : minutes et nombre qui suit, ensemble
+    var m = text.match(/\d+\s*(?:min|mn)\b\.?(?:\s*\d+)?|\d+\s*(?:sec|secs|s)\b|\d+\s*['’"″](?:\s*\d+)?|\d{1,2}\s*[:.,]\s*\d{1,3}/i);
     return m ? m[0].trim() : '';
 }
 window.swimmingNameTimeResidue = swimmingNameTimeResidue;
