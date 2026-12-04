@@ -193,6 +193,50 @@ describe('export CSV (Excel)', () => {
     });
 });
 
+describe('liste de réinscription (à cocher)', () => {
+    test('toutes les personnes, par club, épreuves avec meilleur temps, divisions et dernière journée', () => {
+        const groups = buildReregistrationList();
+        expect(groups.map(g => g.club)).toEqual(['CN Namur', '']);
+        const lea = groups[0].people[0];
+        expect(lea.name).toBe('Léa Martin');
+        expect(lea.events).toEqual([{ name: '50m libre', time: 31000, distance: 50 }]);
+        expect(lea.divisions).toEqual([1]);
+        expect(lea.lastDay).toBe(3);
+        const sansClub = groups[1].people;
+        expect(sansClub.map(p => p.name)).toEqual(['Ana Diaz', 'Bob Durand', 'Max Blanc', 'Tom Roux', 'Zoé Petit']);
+        // Absent (DNS) ou pas encore nagé : l'épreuve est listée, sans temps
+        expect(sansClub.find(p => p.name === 'Zoé Petit').events).toEqual([{ name: '50M Libre', time: null, distance: 0 }]);
+    });
+
+    test('document : une case par personne, lignes vides pour les nouveaux ; CSV', () => {
+        const box = document.createElement('div');
+        box.innerHTML = buildReregistrationHTML();
+        expect(box.querySelectorAll('h2')[0].textContent).toMatch(/CN Namur \(1\)/);
+        expect(box.querySelectorAll('h2')[1].textContent).toMatch(/Sans club \(5\)/);
+        expect(box.querySelectorAll('tbody tr:not(.blank) .box')).toHaveLength(6);
+        expect(box.querySelectorAll('tr.blank')).toHaveLength(8);
+        expect(box.textContent).toMatch(/6 personnes · 2 clubs/);
+        const csv = buildReregistrationCSV().replace(/^\uFEFF/, '').trim().split('\r\n').map(l => l.split(';'));
+        expect(csv[0][0]).toBe('Réinscrire');
+        expect(csv[1].slice(0, 3)).toEqual(['', 'Léa Martin', 'CN Namur']);
+        expect(csv[1][4]).toMatch(/^50m libre \S+/);
+        expect(csv).toHaveLength(7);
+    });
+
+    test('ouverture et téléchargement', () => {
+        const write = jest.fn();
+        window.open = jest.fn(() => ({ document: { write, close() {} }, focus() {} }));
+        expect(openReregistrationList()).toBe(true);
+        expect(write.mock.calls[0][0]).toMatch(/Liste de réinscription/);
+        expect(write.mock.calls[0][0]).toMatch(/downloadListCSV\.apply\(null, \[&quot;checklist&quot;\]\)/);
+        URL.createObjectURL = jest.fn(() => 'blob:x');
+        URL.revokeObjectURL = jest.fn();
+        const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        expect(downloadListCSV('checklist')).toMatch(/-liste-reinscription-\d{4}-\d{2}-\d{2}\.csv$/);
+        click.mockRestore();
+    });
+});
+
 describe('meilleures performances', () => {
     test('Courses : même épreuve sur plusieurs journées, meilleur temps de chacun', () => {
         const { races } = calculateBestPerformances();
@@ -229,6 +273,7 @@ test('menu « 📋 Listes ▾ » : fiche individuelle et meilleures performances
     toggleListsMenu(document.getElementById('b'));
     expect([...document.querySelectorAll('#listsMenu [role="menuitem"] .am-label')].map(e => e.textContent))
         .toEqual(['Fiche individuelle', 'Meilleures performances', 'Liste par épreuve',
+            'Liste de réinscription', 'Excel : liste de réinscription',
             'Excel : toutes les fiches', 'Excel : meilleures performances', 'Excel : liste par épreuve']);
     closeActionMenu(false);
 });

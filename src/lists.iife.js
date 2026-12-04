@@ -526,6 +526,102 @@
     global.buildBestPerformancesHTML = buildBestPerformancesHTML;
 
     // ---------------------------------------------------------------
+    // LISTE DE RÉINSCRIPTION (liste à cocher)
+    // ---------------------------------------------------------------
+
+    /**
+     * Toutes les personnes déjà venues (journées Matchs et Courses), regroupées par club,
+     * pour cocher qui réinscrire à la compétition suivante. Pour chacune : épreuves déjà
+     * faites avec son meilleur temps (utile comme temps d'engagement), catégories,
+     * divisions jouées et dernière journée.
+     * → [{ club, people: [{ name, club, categories[], events: [{name, time, distance}], divisions[], lastDay }] }]
+     * (clubs dans l'ordre alphabétique, « sans club » en dernier ; personnes par nom)
+     */
+    function buildReregistrationList() {
+        var people = collectPersonRecords();
+        var groups = {};
+        Object.keys(people).forEach(function(k) {
+            var rec = people[k];
+            var events = {}, order = [], categories = [], divisions = [], lastDay = 0;
+            rec.races.forEach(function(r) {
+                lastDay = Math.max(lastDay, r.dayNumber);
+                if (r.category && categories.indexOf(r.category) < 0) categories.push(r.category);
+                var ek = personKey(r.eventName);
+                if (!events[ek]) { events[ek] = { name: r.eventName, time: null, distance: 0 }; order.push(ek); }
+                var e = events[ek];
+                if (r.status !== 'finished' || typeof r.time !== 'number') return;
+                var cand = { time: r.time, distance: r.distance || 0 };
+                if (e.time === null || compareRace(cand, e) < 0) { e.time = cand.time; e.distance = cand.distance; }
+            });
+            rec.matchDays.forEach(function(d) {
+                lastDay = Math.max(lastDay, d.dayNumber);
+                if (divisions.indexOf(d.division) < 0) divisions.push(d.division);
+            });
+            var club = rec.clubs[0] || '';
+            (groups[club] = groups[club] || []).push({
+                name: rec.name,
+                club: rec.clubs.join(', '),
+                categories: categories,
+                events: order.map(function(ek) { return events[ek]; }),
+                divisions: divisions.sort(function(a, b) { return a - b; }),
+                lastDay: lastDay
+            });
+        });
+        return Object.keys(groups)
+            .sort(function(a, b) { return a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'fr'); })
+            .map(function(club) {
+                return {
+                    club: club,
+                    people: groups[club].sort(function(a, b) { return a.name.localeCompare(b.name, 'fr'); })
+                };
+            });
+    }
+    global.buildReregistrationList = buildReregistrationList;
+
+    function eventsText(p) {
+        return p.events.map(function(e) { return e.name + (e.time !== null ? ' ' + formatTime(e.time) : ''); }).join(' · ');
+    }
+
+    /** Document à imprimer : une case ☐ par personne, groupée par club, colonnes à remplir à la main. */
+    function buildReregistrationHTML() {
+        var groups = buildReregistrationList();
+        if (!groups.length) return '';
+        var all = [];
+        groups.forEach(function(g) { all = all.concat(g.people); });
+        var hasCat = all.some(function(p) { return p.categories.length; });
+        var hasEvents = all.some(function(p) { return p.events.length; });
+        var hasDiv = all.some(function(p) { return p.divisions.length; });
+        // « Dernière journée » seulement si les personnes ne sont pas toutes venues au même moment
+        var hasLast = all.some(function(p) { return p.lastDay !== all[0].lastDay; });
+        var total = all.length;
+        var html = '<p class="summary">' + total + ' personne' + (total > 1 ? 's' : '') + ' · ' + groups.length + ' club' + (groups.length > 1 ? 's' : '') +
+            ' — cochez les personnes à réinscrire et notez leurs épreuves.</p>';
+        groups.forEach(function(g) {
+            html += '<section class="club-block"><h2>' + esc(g.club || 'Sans club') + ' <span class="muted">(' + g.people.length + ')</span></h2>' +
+                '<table class="checklist"><thead><tr><th class="check">✓</th><th>Nom</th>' +
+                (hasCat ? '<th>Catégorie</th>' : '') +
+                (hasEvents ? '<th>Épreuves déjà faites (meilleur temps)</th>' : '') +
+                (hasDiv ? '<th>Division</th>' : '') +
+                (hasLast ? '<th>Dernière</th>' : '') + '<th class="write">À inscrire / remarques</th></tr></thead><tbody>';
+            g.people.forEach(function(p) {
+                html += '<tr><td class="check"><span class="box"></span></td><td><strong>' + esc(p.name) + '</strong>' +
+                    (p.club && p.club !== g.club ? ' <span class="muted">' + esc(p.club) + '</span>' : '') + '</td>' +
+                    (hasCat ? '<td>' + esc(p.categories.join(', ')) + '</td>' : '') +
+                    (hasEvents ? '<td class="events">' + esc(eventsText(p)) + '</td>' : '') +
+                    (hasDiv ? '<td>' + esc(p.divisions.map(function(d) { return 'D' + d; }).join(', ')) + '</td>' : '') +
+                    (hasLast ? '<td>' + (p.lastDay ? 'J' + p.lastDay : '') + '</td>' : '') + '<td class="write"></td></tr>';
+            });
+            html += '</tbody></table></section>';
+        });
+        // Quelques lignes vides en fin de liste pour les nouveaux
+        html += '<section class="club-block"><h2>Nouveaux</h2><table class="checklist"><thead><tr><th class="check">✓</th><th>Nom</th><th>Club</th><th class="write">À inscrire / remarques</th></tr></thead><tbody>';
+        for (var i = 0; i < 8; i++) html += '<tr class="blank"><td class="check"><span class="box"></span></td><td></td><td></td><td class="write"></td></tr>';
+        html += '</tbody></table></section>';
+        return html;
+    }
+    global.buildReregistrationHTML = buildReregistrationHTML;
+
+    // ---------------------------------------------------------------
     // DOCUMENTS
     // ---------------------------------------------------------------
 
@@ -551,9 +647,19 @@
             td.loss { color: #d03427; font-weight: 600; }
             .pb { color: #8b5700; font-size: 11px; font-weight: 600; white-space: nowrap; }
             tr.out td { color: #586566; }
+            .club-block { background: #fff; border-radius: 10px; padding: 10px 18px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+            .club-block h2 { margin: 6px 0 8px; }
+            table.checklist td { padding: 7px 8px; vertical-align: middle; }
+            table.checklist th.check, table.checklist td.check { width: 34px; text-align: center; }
+            table.checklist .box { display: inline-block; width: 16px; height: 16px; border: 2px solid #1f2d3a; border-radius: 3px; vertical-align: middle; }
+            table.checklist td.events { font-size: 12px; }
+            table.checklist .write { width: 28%; }
+            table.checklist td.write { border-bottom: 1px solid #586566; }
+            table.checklist tr.blank td { height: 30px; }
+            table.checklist tr { break-inside: avoid; page-break-inside: avoid; }
             @media print {
                 .doc-toolbar { display: none !important; }
-                .person-sheet, .division { box-shadow: none; padding: 0; margin-bottom: 12px; }
+                .person-sheet, .division, .club-block { box-shadow: none; padding: 0; margin-bottom: 12px; }
                 .person-sheet ~ .person-sheet { break-before: page; page-break-before: always; }
             }`;
     }
@@ -608,6 +714,16 @@
         return openDocument(buildListDocument('Toutes les performances par épreuve — toutes journées', body, ['all']));
     }
     global.openAllPerformances = openAllPerformances;
+
+    function openReregistrationList() {
+        var body = buildReregistrationHTML();
+        if (!body) {
+            alert('Aucun joueur ni participant pour l\'instant.');
+            return false;
+        }
+        return openDocument(buildListDocument('Liste de réinscription — à cocher', body, ['checklist']));
+    }
+    global.openReregistrationList = openReregistrationList;
 
     function openPersonSheets(names) {
         var body = buildPersonSheetsHTML(names);
@@ -759,6 +875,21 @@
     }
     global.buildPersonSheetsCSV = buildPersonSheetsCSV;
 
+    /** CSV de la liste de réinscription : une ligne par personne, colonnes « Réinscrire » et « À inscrire » vides. */
+    function buildReregistrationCSV() {
+        var groups = buildReregistrationList();
+        var header = ['Réinscrire', 'Nom', 'Club', 'Catégorie', 'Épreuves déjà faites (meilleur temps)', 'Division', 'Dernière journée', 'À inscrire / remarques'];
+        var rows = [];
+        groups.forEach(function(g) {
+            g.people.forEach(function(p) {
+                rows.push(['', p.name, p.club, p.categories.join(', '), eventsText(p),
+                    p.divisions.map(function(d) { return 'D' + d; }).join(', '), p.lastDay ? 'J' + p.lastDay : '', '']);
+            });
+        });
+        return rows.length ? toCSV(header, rows) : '';
+    }
+    global.buildReregistrationCSV = buildReregistrationCSV;
+
     function fileSlug(text) {
         return String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
             .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 60);
@@ -770,13 +901,16 @@
      * « 📊 Excel (CSV) » des documents. Retourne le nom du fichier, ou false.
      */
     function downloadListCSV(kind, names) {
-        var csv = kind === 'sheets' ? buildPersonSheetsCSV(names) : buildPerformancesCSV(kind === 'all');
+        var csv = kind === 'sheets' ? buildPersonSheetsCSV(names)
+            : kind === 'checklist' ? buildReregistrationCSV()
+            : buildPerformancesCSV(kind === 'all');
         if (!csv) {
-            alert(kind === 'sheets' ? 'Aucun joueur ni participant pour l\'instant.' : 'Aucune performance à exporter : saisissez des temps de course ou des scores de matchs.');
+            alert(kind === 'sheets' || kind === 'checklist' ? 'Aucun joueur ni participant pour l\'instant.' : 'Aucune performance à exporter : saisissez des temps de course ou des scores de matchs.');
             return false;
         }
         var title = typeof global.rankingDocTitle === 'function' ? global.rankingDocTitle() : 'championnat';
         var what = kind === 'best' ? 'meilleures-performances' : kind === 'all' ? 'liste-par-epreuve'
+            : kind === 'checklist' ? 'liste-reinscription'
             : (names && names.length === 1 ? 'fiche-' + fileSlug(names[0]) : 'fiches-individuelles');
         var fileName = [fileSlug(title), what, new Date().toISOString().slice(0, 10)].filter(Boolean).join('-') + '.csv';
         var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -799,6 +933,8 @@
             { icon: '🪪', label: 'Fiche individuelle', hint: 'Parcours d\'une personne : matchs et courses', onclick: 'showPersonSheetModal()' },
             { icon: '🥇', label: 'Meilleures performances', hint: 'La meilleure de chacun, par épreuve et par division', onclick: 'openBestPerformances()' },
             { icon: '📜', label: 'Liste par épreuve', hint: 'Toutes les performances, toutes journées', onclick: 'openAllPerformances()' },
+            { icon: '☑️', label: 'Liste de réinscription', hint: 'À cocher pour la prochaine compétition, par club', onclick: 'openReregistrationList()' },
+            { icon: '📊', label: 'Excel : liste de réinscription', hint: 'CSV, une ligne par personne, colonne à cocher', onclick: "downloadListCSV('checklist')" },
             { icon: '📊', label: 'Excel : toutes les fiches', hint: 'CSV, une ligne par match ou par course', onclick: "downloadListCSV('sheets', [])" },
             { icon: '📊', label: 'Excel : meilleures performances', hint: 'CSV, la meilleure de chacun', onclick: "downloadListCSV('best')" },
             { icon: '📊', label: 'Excel : liste par épreuve', hint: 'CSV, toutes les performances', onclick: "downloadListCSV('all')" }

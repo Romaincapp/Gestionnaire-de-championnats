@@ -13,6 +13,9 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### ☑️ Liste de réinscription
+- « 📋 Listes ▾ → ☑️ Liste de réinscription » : tous les athlètes déjà venus, par club, avec une case à cocher, leurs épreuves et leur meilleur temps, et une colonne à remplir pour la prochaine compétition (+ lignes vides pour les nouveaux). Aussi en Excel (CSV).
+
 ### Corrigé
 - Importer ▾ « 🗂️ Un championnat » accepte aussi un fichier exporté d'une seule journée Courses (plus de « Format de fichier non reconnu ») ; « 📄 Une compétition » accepte aussi un championnat complet (première journée Courses).
 
