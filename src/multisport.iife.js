@@ -675,8 +675,30 @@
     // Où se trouve chaque nageur de la journée : par id de participant de série et, en
     // secours, par épreuve + nom (un nageur déplacé avec « + » a une nouvelle fiche de
     // série, avec un autre id). byName : présent dans au moins une série.
+    // Ajoute à « Participants disponibles » la fiche d'une personne placée dans une série
+    // (même nom, club, catégorie, dossard), si elle n'y est pas déjà (nom sans casse)
+    function addParticipantToDayList(chronoData, sp) {
+        if (!chronoData || !sp || !sp.name) return null;
+        if (!Array.isArray(chronoData.participants)) chronoData.participants = [];
+        var key = String(sp.name).toLowerCase();
+        var existing = chronoData.participants.find(function(p) { return String(p.name || '').toLowerCase() === key; });
+        if (existing) return existing;
+        var entry = {
+            id: chronoData.nextParticipantId++,
+            name: sp.name,
+            club: sp.club || '',
+            category: sp.category || '',
+            bib: sp.bib != null ? sp.bib : chronoData.participants.length + 1,
+            totalTime: null,
+            laps: 0
+        };
+        chronoData.participants.push(entry);
+        return entry;
+    }
+    global.addParticipantToDayList = addParticipantToDayList;
+
     function buildParticipantPlacement(chronoData) {
-        var byId = {}, byEventName = {}, byName = {};
+        var byId = {}, byEventName = {}, byName = {}, placesByName = {};
         getDaySeriesByEvent(chronoData).forEach(function(group) {
             group.series.forEach(function(serie) {
                 (serie.participants || []).forEach(function(sp) {
@@ -686,10 +708,11 @@
                     if (sp.id != null) byId[sp.id] = where;
                     if (group.event) byEventName[group.event.id + '|' + key] = where;
                     byName[key] = true;
+                    (placesByName[key] = placesByName[key] || []).push({ eventName: group.event ? group.event.name : '', serieName: where.serieName, lane: where.lane });
                 });
             });
         });
-        return { byId: byId, byEventName: byEventName, byName: byName };
+        return { byId: byId, byEventName: byEventName, byName: byName, placesByName: placesByName };
     }
 
     // Ligne d'infos d'une fiche générée par « 🏁 Séries automatiques » :
@@ -700,6 +723,16 @@
      * ligne mal lue par « 🏁 Séries automatiques »), sinon ''. Une ligne brute encore à répartir
      * (« Thierry 50m Brasse 1min25 », avec sa distance) n'est pas signalée : son temps est normal.
      */
+    // Noms qui ont des fiches de « 🏁 Séries automatiques » : leurs lignes brutes ou fiches
+    // à la main de même nom n'affichent pas les séries une seconde fois
+    function generatedNameKeys(chronoData) {
+        var keys = {};
+        ((chronoData && chronoData.participants) || []).forEach(function(p) {
+            if (p && p.swimImport && p.name) keys[String(p.name).toLowerCase()] = true;
+        });
+        return keys;
+    }
+
     function participantTimeInNameReason(p) {
         if (!p || !p.name || typeof global.swimmingNameTimeResidue !== 'function') return '';
         var residue = global.swimmingNameTimeResidue(p.name);
@@ -710,7 +743,15 @@
     global.participantTimeInNameReason = participantTimeInNameReason;
 
     function participantEntryInfo(p, chronoData, placement) {
-        if (!p.swimImport || p.swimEventId == null) return '';
+        // Participant ajouté à la main (ou depuis une série) : ses séries, lues par le nom
+        if (!p.swimImport) {
+            if (generatedNameKeys(chronoData)[String(p.name || '').toLowerCase()]) return '';
+            var places = (placement.placesByName || {})[String(p.name || '').toLowerCase()] || [];
+            return places.map(function(w) {
+                return (w.eventName ? '🎯 ' + w.eventName + ' · ' : '') + w.serieName + (w.lane ? ', couloir ' + w.lane : '');
+            }).join(' / ');
+        }
+        if (p.swimEventId == null) return '';
         var evt = (chronoData.events || []).find(function(e) { return e.id === p.swimEventId; });
         if (!evt) return '';
         var parts = ['🎯 ' + evt.name];
@@ -5578,6 +5619,9 @@
             added.club = r.club;
             added.category = r.category;
             added.laneNumber = r.lane;
+            // Nom nouveau : aussi dans « Participants disponibles » (pour le placer dans une
+            // autre série, le compter parmi les inscrits) ; sa série s'affiche sur la ligne
+            if (!pp) addParticipantToDayList(chronoData, added);
         });
 
         serie.laneMode = lanesOn;
