@@ -162,7 +162,18 @@
                         }
                     };
                 } else {
-                    throw new Error('Format de fichier non reconnu');
+                    // Export d'une seule journée Courses (« 💾 → Cette journée », format raceData)
+                    // ou autre format reconnu par « Ajouter à la suite » : on en fait un championnat
+                    const extracted = extractDaysFromImportData(data);
+                    if (!extracted.days.length) throw new Error('Format de fichier non reconnu');
+                    const days = {};
+                    extracted.days.forEach(function(day, i) { days[i + 1] = day; });
+                    global.importedChampionshipData = {
+                        version: data.version || '2.1',
+                        exportDate: data.exportDate || data.timestamp || new Date().toISOString(),
+                        championship: { currentDay: 1, config: extracted.config || undefined, days: days }
+                    };
+                    if (!extracted.config) delete global.importedChampionshipData.championship.config;
                 }
                 
                 // Appliquer automatiquement la configuration détectée depuis le JSON
