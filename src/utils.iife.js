@@ -154,7 +154,7 @@
         }
         row.push(cell.trim());
         rows.push(row);
-        return rows.filter(r => r.some(v => v));
+        return rows.filter(r => r.some(v => v)).map(r => r.map(sanitizeText));
     }
 
     // Titres de colonnes reconnus à l'import (sans casse ni accents)
@@ -209,7 +209,80 @@
         return out;
     }
 
+    // ============================================
+    // SÉCURITÉ : données venues de l'extérieur (fichier, CSV, collage, localStorage)
+    // ============================================
+    // Beaucoup de gabarits insèrent les noms tels quels dans innerHTML ou dans des
+    // attributs onclick (chaîne entre apostrophes). Un fichier piégé (nom « <img src=x onerror=…> »,
+    // id « x');alert(1)// ») exécuterait alors du code dans la page. Plutôt que de
+    // reprendre les centaines de gabarits, on neutralise les caractères dangereux
+    // à l'entrée, une fois pour toutes, par des sosies typographiques :
+    //   < > → ‹ ›   " → ″ (lu comme secondes par parseSwimmingTime)
+    //   & devant une entité (&#39; &quot; …) → ＆ (sinon décodée dans un attribut)
+    // L'apostrophe reste (D'Hondt, 1'25) : les noms passés à un onclick sont déjà
+    // échappés (escapeForOnclick, encodeURIComponent). Les identifiants, eux, sont
+    // insérés bruts dans les onclick : on y retire aussi ' ( ) ; , \ ` { } =.
+    const ID_FIELD_RE = /^(id|bib|dayNumber|division|position|lane|laneNumber|[A-Za-z]+Id)$/;
+
+    function sanitizeText(str) {
+        if (typeof str !== 'string') return str;
+        if (!/[<>"&]/.test(str)) return str;
+        return str.replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '″')
+            .replace(/&(?=#|[A-Za-z][A-Za-z0-9]*;)/g, '＆');
+    }
+
+    function sanitizeIdentifier(str) {
+        if (typeof str !== 'string') return str;
+        return sanitizeText(str).replace(/['()\\;,`{}=]/g, '');
+    }
+
+    /**
+     * Nettoie en place (et renvoie) une donnée lue d'un fichier ou du localStorage :
+     * toutes les chaînes et les clés d'objets, en profondeur.
+     */
+    function sanitizeStoredData(value, key) {
+        if (typeof value === 'string') {
+            return key && ID_FIELD_RE.test(key) ? sanitizeIdentifier(value) : sanitizeText(value);
+        }
+        if (Array.isArray(value)) {
+            for (let i = 0; i < value.length; i++) value[i] = sanitizeStoredData(value[i]);
+            return value;
+        }
+        if (value && typeof value === 'object') {
+            Object.keys(value).forEach(k => {
+                const clean = sanitizeStoredData(value[k], k);
+                const safeKey = sanitizeText(k);
+                if (safeKey !== k) {
+                    delete value[k];
+                    if (!(safeKey in value)) value[safeKey] = clean;
+                } else if (clean !== value[k]) {
+                    value[k] = clean;
+                }
+            });
+        }
+        return value;
+    }
+
+    /** JSON.parse + sanitizeStoredData : à utiliser pour tout JSON venu de l'extérieur. */
+    function parseStoredJSON(text) {
+        return sanitizeStoredData(JSON.parse(text));
+    }
+
+    /**
+     * Cible de postMessage entre l'application et ses fenêtres (classement,
+     * second écran) : leur propre origine, ou '*' en file:// (origine « null »,
+     * refusée comme cible). Les récepteurs vérifient en plus event.source.
+     */
+    function messageTargetOrigin() {
+        const o = global.origin;
+        return o && o !== 'null' ? o : '*';
+    }
+
     // Exposer sur window
+    global.sanitizeText = sanitizeText;
+    global.sanitizeStoredData = sanitizeStoredData;
+    global.parseStoredJSON = parseStoredJSON;
+    global.messageTargetOrigin = messageTargetOrigin;
     global.parseDelimitedText = parseDelimitedText;
     global.readImportHeader = readImportHeader;
     global.importRowsFromTable = importRowsFromTable;

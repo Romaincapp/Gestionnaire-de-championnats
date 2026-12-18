@@ -738,7 +738,7 @@
             function requestRefresh() {
                 if (window.opener && !window.opener.closed) {
                     document.body.classList.add('refreshing');
-                    window.opener.postMessage({ action: 'refreshMultisportRanking' }, '*');
+                    window.opener.postMessage({ action: 'refreshMultisportRanking' }, (self.origin && self.origin !== 'null' ? self.origin : '*'));
                 }
             }
 
@@ -750,6 +750,7 @@
             });
 
             window.addEventListener('message', function(event) {
+                if (event.source !== window.opener) return;
                 if (event.data && event.data.action === 'updateMultisportContent') {
                     document.getElementById('rankingContent').innerHTML = event.data.content;
                     document.getElementById('updateTime').textContent = 'Mis à jour : ' + new Date().toLocaleTimeString('fr-FR');
@@ -778,10 +779,11 @@
 
     // Répond aux demandes de rafraîchissement envoyées par la fenêtre d'affichage
     window.addEventListener('message', function(event) {
+        if (!multisportRankingWindow || event.source !== multisportRankingWindow) return;
         if (event.data && event.data.action === 'refreshMultisportRanking') {
             if (multisportRankingWindow && !multisportRankingWindow.closed) {
                 const content = buildMultisportRankingContentHTML();
-                multisportRankingWindow.postMessage({ action: 'updateMultisportContent', content: content }, '*');
+                multisportRankingWindow.postMessage({ action: 'updateMultisportContent', content: content }, window.messageTargetOrigin());
             }
         }
     });
@@ -919,7 +921,7 @@
                 try {
                     const text = e.target.result;
                     const data = parseCSV(text);
-                    importPlayersFromData(data, targetDay);
+                    importPlayersFromData(sanitizeStoredData(data), targetDay);
                 } catch (error) {
                     alert('Erreur lors de la lecture du fichier : ' + error.message);
                 }
@@ -942,7 +944,7 @@
                     data = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
                 }
                 
-                importPlayersFromData(data, targetDay);
+                importPlayersFromData(sanitizeStoredData(data), targetDay);
                 
             } catch (error) {
                 alert('Erreur lors de la lecture du fichier : ' + error.message);

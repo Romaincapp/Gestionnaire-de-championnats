@@ -107,7 +107,7 @@
         try {
             var saved = localStorage.getItem('tennisTableChampionship');
             if (saved) {
-                var loaded = JSON.parse(saved);
+                var loaded = global.parseStoredJSON(saved);
                 // IMPORTANT: Modifier l'objet EN PLACE pour préserver les références
                 // Ne JAMAIS faire championship = {...} qui casse les références des autres modules
                 Object.keys(championship).forEach(function(key) { delete championship[key]; });

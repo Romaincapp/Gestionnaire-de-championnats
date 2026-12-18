@@ -650,7 +650,7 @@
         function requestRefresh() {
             if (window.opener && !window.opener.closed) {
                 document.body.classList.add('refreshing');
-                window.opener.postMessage({action: 'refreshRanking', target: '${dayOrGeneral}'}, '*');
+                window.opener.postMessage({action: 'refreshRanking', target: '${dayOrGeneral}'}, (self.origin && self.origin !== 'null' ? self.origin : '*'));
             }
         }
 
@@ -674,6 +674,7 @@
 
         // Écouter les mises à jour depuis la fenêtre parente
         window.addEventListener('message', (event) => {
+            if (event.source !== window.opener) return;
             if (event.data && event.data.action === 'updateContent') {
                 document.getElementById('rankingContent').innerHTML = event.data.content;
                 document.getElementById('updateTime').textContent = 'Mis à jour : ' + new Date().toLocaleTimeString('fr-FR');
@@ -707,6 +708,7 @@
 
     // Écouter les messages de la fenêtre de classement
     window.addEventListener('message', (event) => {
+        if (!rankingWindow || event.source !== rankingWindow) return;
         if (event.data && event.data.action === 'refreshRanking') {
             const target = event.data.target;
 
@@ -728,7 +730,7 @@
                         const container = document.getElementById(`rankingsContent-${target}`);
                         content = container ? container.innerHTML : '';
                     }
-                    rankingWindow.postMessage({action: 'updateContent', content: content}, '*');
+                    rankingWindow.postMessage({action: 'updateContent', content: content}, window.messageTargetOrigin());
                 }
             }, 300);
         }

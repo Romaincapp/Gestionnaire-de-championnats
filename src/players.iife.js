@@ -133,7 +133,7 @@
                     const jsonData = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
 
                     jsonData.forEach(row => {
-                        const name = formatProperName(row[0]?.toString()?.trim());
+                        const name = formatProperName(sanitizeText(row[0]?.toString()?.trim()));
                         const division = parseInt(row[1]) || 1;
                         if (name) {
                             players.push({ name, division });
@@ -815,7 +815,7 @@
     // Une ligne de la saisie → { name, club }. « Nom », « Nom, Club » ou colonnes
     // collées depuis un tableur (Nom<TAB>Club, colonnes en trop ignorées).
     function parseAddPlayerLine(line) {
-        line = String(line || '').trim();
+        line = sanitizeText(String(line || '')).trim();
         if (!line) return null;
         const parts = line.split(line.indexOf('\t') !== -1 ? '\t' : ',').map(p => p.trim());
         const name = formatProperName(parts[0] || '');

@@ -1608,7 +1608,7 @@
     // « Nom, Club », « Dossard, Nom, … » / « Dossard<TAB>Nom<TAB>… » (colonnes en
     // trop ignorées), ligne natation (nom + distance + temps) gardée entière.
     function parseBulkParticipantLine(line) {
-        line = String(line || '').trim();
+        line = global.sanitizeText(String(line || '')).trim();
         if (!line) return null;
         var parts;
         if (line.indexOf('\t') !== -1) {
@@ -6133,7 +6133,7 @@
         try {
             var saved = localStorage.getItem('tennisTableChampionship');
             if (saved) {
-                var loaded = JSON.parse(saved);
+                var loaded = global.parseStoredJSON(saved);
                 if (loaded.days) {
                     global.championship.days = loaded.days;
                 }
@@ -6600,7 +6600,7 @@
             var reader = new FileReader();
             reader.onload = function(event) {
                 try {
-                    var importedData = JSON.parse(event.target.result);
+                    var importedData = global.parseStoredJSON(event.target.result);
 
                     var data = findChronoDataInImport(importedData);
                     if (!data) {

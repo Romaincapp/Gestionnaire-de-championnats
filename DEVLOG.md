@@ -33,6 +33,15 @@ Ne pas réécrire les entrées passées — c'est un journal, pas une doc vivant
 
 ## Journal
 
+### 2026-12-18 — Sécurité : données importées neutralisées, messages entre fenêtres filtrés
+
+- **Contexte** : question « la page s'expose-t-elle à des risques ? ». Les noms (joueurs, clubs, participants) et les identifiants étaient insérés tels quels dans `innerHTML` et dans des `onclick` : un fichier JSON/CSV piégé (nom `<img onerror=…>`, id `x');…//`) exécutait du code dans la page et restait dans le localStorage et les exports. Vérifié dans Chromium : 3 exécutions au chargement avant, 0 après.
+- **Fait** : `sanitizeText` / `sanitizeStoredData` / `parseStoredJSON` (`utils.iife.js`) : `< > "` → `‹ › ″`, `&` d'entité → `＆`, et dans les champs identifiants (`id`, `bib`, `*Id`, `division`, `dayNumber`, `position`, `lane`) retrait de `' ( ) ; , \ ` { } =`. Branché sur tous les JSON externes (localStorage championnat, chrono, clubs ; imports championnat, plusieurs journées / à la suite, journée Courses), `parseDelimitedText` (CSV, collages de tableur), import Excel/CSV des joueurs, saisies en liste (`parseAddPlayerLine`, `parseBulkParticipantLine`). L'apostrophe est gardée (D'Hondt, 1'25). Fenêtres de classement / second écran / multisport : `postMessage` vers l'origine de l'app (`messageTargetOrigin`, `'*'` seulement en file://) et chaque récepteur vérifie `event.source`.
+- **Fichiers/modules touchés** : `src/utils.iife.js`, `src/state.iife.js`, `src/chrono.iife.js`, `src/clubs.iife.js`, `src/export-json.iife.js`, `src/multisport.iife.js`, `src/players.iife.js`, `src/ui.iife.js`, `src/init.iife.js`, `tests/unit/security.test.js`, `tests/unit/reregistrationImport.test.js`
+- **Commit(s)** : voir branche `claude/awesome-gauss-6l0xym`
+- **Doc à jour ?** : CHANGELOG ✅ · AGENTS.md ✅ · TODO.md ❌ (rien à y mettre) · claude.md ❌
+- **Suite possible** : un nom tapé à la main n'est pas nettoyé avant le premier rendu (seulement soi-même, sans risque réel) ; échapper aussi au rendu dans `matches.iife.js` / `pools.iife.js` (défense en profondeur) ; CSP à envisager si les `onclick` en ligne disparaissent un jour.
+
 ### 2026-12-04 — ✏️ Participant : nom déjà pris, « enregistrer quand même »
 
 - **Contexte** : demande utilisateur — renommer « Henri Marc 0 » en « Henri Marc » était refusé (« Un participant porte déjà ce nom ») sans possibilité de passer outre.
