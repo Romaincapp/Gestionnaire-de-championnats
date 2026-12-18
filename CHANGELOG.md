@@ -13,6 +13,10 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ## [Unreleased]
 
+### Sécurité
+- Un fichier importé (championnat, journée, CSV, Excel) ou une liste collée ne peut plus exécuter de code dans la page : les caractères `<`, `>` et `"` des noms, clubs et épreuves sont remplacés par `‹`, `›` et `″` (même aspect, sans effet). Les données déjà sauvegardées dans le navigateur sont nettoyées au prochain chargement. Les apostrophes (D'Hondt) ne changent pas.
+- Les fenêtres « Classement en direct » et « 🖥️ Afficher » n'acceptent plus que les messages de l'application qui les a ouvertes.
+
 ### Modifié
 - ✏️ d'un participant : un nom déjà porté par un autre participant n'est plus refusé ; l'app demande « Enregistrer quand même ? » (homonyme ou même personne encodée deux fois).
 

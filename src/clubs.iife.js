@@ -29,7 +29,7 @@
         try {
             var saved = localStorage.getItem(CLUBS_STORAGE_KEY);
             if (saved) {
-                return JSON.parse(saved);
+                return global.parseStoredJSON(saved);
             }
         } catch (e) {
             console.warn('Erreur chargement clubs:', e);

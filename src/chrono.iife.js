@@ -50,7 +50,7 @@ function loadChronoFromLocalStorage() {
     try {
         var saved = localStorage.getItem('chronoRaceData');
         if (saved) {
-            var loadedData = JSON.parse(saved);
+            var loadedData = window.parseStoredJSON(saved);
             raceData.events = loadedData.events || [];
             raceData.series = loadedData.series || [];
             raceData.participants = loadedData.participants || [];
@@ -1827,7 +1827,7 @@ window.openLiveRaceDisplayWindow = function() {
             function requestRefresh() {
                 if (window.opener && !window.opener.closed) {
                     document.body.classList.add('refreshing');
-                    window.opener.postMessage({ action: 'refreshLiveRaceDisplay' }, '*');
+                    window.opener.postMessage({ action: 'refreshLiveRaceDisplay' }, (self.origin && self.origin !== 'null' ? self.origin : '*'));
                 }
             }
 
@@ -1839,6 +1839,7 @@ window.openLiveRaceDisplayWindow = function() {
             });
 
             window.addEventListener('message', function(event) {
+                if (event.source !== window.opener) return;
                 if (event.data && event.data.action === 'updateLiveRaceDisplay') {
                     document.title = '🖥️ ' + event.data.title;
                     document.querySelector('h1').textContent = '🏁 ' + event.data.title;
@@ -1868,10 +1869,11 @@ window.openLiveRaceDisplayWindow = function() {
 
 // Répond aux demandes de rafraîchissement envoyées par la fenêtre d'affichage
 window.addEventListener('message', function(event) {
+    if (!liveRaceDisplayWindow || event.source !== liveRaceDisplayWindow) return;
     if (event.data && event.data.action === 'refreshLiveRaceDisplay') {
         if (liveRaceDisplayWindow && !liveRaceDisplayWindow.closed) {
             const data = buildLiveRaceDisplayContentHTML();
-            liveRaceDisplayWindow.postMessage({ action: 'updateLiveRaceDisplay', title: data.title, body: data.body }, '*');
+            liveRaceDisplayWindow.postMessage({ action: 'updateLiveRaceDisplay', title: data.title, body: data.body }, window.messageTargetOrigin());
         }
     }
 });

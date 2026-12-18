@@ -153,7 +153,7 @@ describe('relecture par « ➕ Ajouter des joueurs »', () => {
 
 describe('lecture du texte', () => {
     test('séparateur deviné, guillemets et BOM', () => {
-        expect(parseDelimitedText('﻿Nom;Club\r\n"Durand; Bob";"Le ""Club"""\r\n\r\n')).toEqual([['Nom', 'Club'], ['Durand; Bob', 'Le "Club"']]);
+        expect(parseDelimitedText('﻿Nom;Club\r\n"Durand; Bob";"Le ""Club"""\r\n\r\n')).toEqual([['Nom', 'Club'], ['Durand; Bob', 'Le ″Club″']]);   // " → ″ : voir security.test.js
         expect(parseDelimitedText('a\tb, c\n')).toEqual([['a', 'b, c']]);
     });
 

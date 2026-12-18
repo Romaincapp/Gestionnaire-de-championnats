@@ -142,7 +142,7 @@
         reader.onload = function(e) {
             console.log('Fichier lu avec succès');
             try {
-                const data = JSON.parse(e.target.result);
+                const data = global.parseStoredJSON(e.target.result);
                 console.log('JSON parsé:', data);
                 
                 if (data.championship) {
@@ -1167,7 +1167,7 @@
                 var reader = new FileReader();
                 reader.onload = function(e) {
                     try {
-                        resolve({ name: file.name, data: JSON.parse(e.target.result) });
+                        resolve({ name: file.name, data: global.parseStoredJSON(e.target.result) });
                     } catch (err) {
                         resolve({ name: file.name, error: err.message });
                     }
